@@ -3,6 +3,36 @@
   "version": "0.1.0",
   "description": "SpecGate CLI — local-first Spec-to-Delta AI PR review cockpit and OS-sandboxed split-brain verifier",
   "license": "MIT",
+  "author": "SpecGate Contributors",
+  "homepage": "https://github.com/hitrich/specgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hitrich/specgate.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/hitrich/specgate/issues"
+  },
+  "keywords": [
+    "specgate",
+    "code-review",
+    "pr-review",
+    "ai-code-review",
+    "reward-hacking",
+    "anti-cheat",
+    "ed25519",
+    "sandbox",
+    "bubblewrap",
+    "docker",
+    "ast",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "specgate": "./dist/cli.js"
@@ -28,10 +58,12 @@
   },
   "files": [
     "dist",
-    "public"
+    "public",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "prepack": "pnpm run build && node ../../scripts/sync-demo.mjs --strict",
     "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "clean": "rm -rf dist"

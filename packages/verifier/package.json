@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "Deterministic AST anti-reward-hacking engine, detached split-brain git worktree controller, OS read-only sandbox runner (bwrap/docker/fallback), context-isolated adversarial verifier, and Ed25519 receipt signer for SpecGate",
   "license": "MIT",
+  "homepage": "https://github.com/hitrich/specgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hitrich/specgate.git",
+    "directory": "packages/verifier"
+  },
+  "bugs": {
+    "url": "https://github.com/hitrich/specgate/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",

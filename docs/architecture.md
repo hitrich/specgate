@@ -118,7 +118,7 @@ Any 1-bit modification to the payload, `payloadSha256`, public key, or signature
 
 ## 6. Local Cockpit Server (`packages/cli`)
 
-`specgate review` starts a lightweight, zero-database HTTP server bound strictly to `127.0.0.1` (default port `4173`):
+`specgate review` starts a lightweight, zero-database HTTP server bound strictly to `127.0.0.1` (default port `4173`). All `POST /api/*` routes enforce `Content-Type: application/json`, reject cross-site (`Sec-Fetch-Site: cross-site`) and non-loopback/mismatched-port `Origin` headers with `403`, never emit CORS `Access-Control-Allow-Origin` headers, and disallow HTTP request `baseUrl` overrides (preventing CSRF/SSRF exfiltration of local API keys or diffs):
 
 | Endpoint | Method | Behavior |
 | :--- | :--- | :--- |
@@ -126,7 +126,9 @@ Any 1-bit modification to the payload, `payloadSha256`, public key, or signature
 | `/api/health` | `GET` | Returns server status, mode, and bundle readiness metadata. |
 | `/api/bundle` | `GET` | Returns the active Zod-validated `ReviewBundle` JSON. |
 | `/api/receipt` | `GET` | Returns the active signed `VerificationReceipt` JSON. |
+| `/api/markdown` | `GET` | Returns the paste-ready GitHub PR Markdown evidence table (`text/markdown`). |
 | `/api/verify` | `POST` | Re-runs verification (or verifies a posted receipt payload) and returns updated verification status/receipt. |
+| `/api/adversarial` | `POST` | Runs the context-isolated adversarial invariant verifier against `specRaw`, unified diff, and CI logs (re-signing the active receipt when new findings are returned; gracefully skips with `executed: false` if no API key is configured). |
 | `/api/slice/:id/verify` | `POST` | Toggles/records reviewer verification state (`verifiedByUser`) for slice `:id` in session memory and returns the updated slice. |
 
 ---

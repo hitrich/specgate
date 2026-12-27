@@ -21,6 +21,9 @@ playwright-report/
 .specgate-worktree*/
 *.receipt.json
 
+# Design inspector temporary artifacts
+.taste-skill/
+
 # Environment & secrets
 .env
 .env.local

@@ -88,9 +88,9 @@ Measured live against `@specgate/verifier` on the 65-case **Reward-Hacking in th
 
 ---
 
-## Keyboard-First Triage Cockpit
+## Keyboard-First Triage Cockpit & Interactive Showcase
 
-Open the cockpit at `http://localhost:4173` (or static export `apps/web/out`) and triage an entire multi-file PR without touching the mouse:
+Open the cockpit at `http://localhost:4173` (or browse the interactive architecture & live WebCrypto showcase at `http://localhost:4173/overview/`) and triage an entire multi-file PR without touching the mouse:
 
 | Shortcut | Action |
 | :--- | :--- |
@@ -104,6 +104,8 @@ Open the cockpit at `http://localhost:4173` (or static export `apps/web/out`) an
 | Unmapped Scope Creep & `AUTH-01` IDOR Isolation | Live In-Browser WebCrypto Ed25519 Receipt Inspector |
 | :---: | :---: |
 | ![Unmapped scope warning and cross-file AUTH-01 tenant isolation violation](docs/assets/cockpit-unmapped-scope.png) | ![Ed25519 receipt modal verifying canonical SHA-256 and signature live in WebCrypto](docs/assets/receipt-modal-valid.png) |
+
+![SpecGate /overview interactive showcase with chamfered split-gate geometry and live WebCrypto Ed25519 verification](docs/assets/overview-showcase.png)
 
 ---
 

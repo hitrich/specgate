@@ -41,6 +41,11 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build core packages & regenerate fresh signed demo bundle before web export
+        run: |
+          pnpm --filter './packages/**' build
+          node scripts/sync-demo.mjs --demo-only --strict
+
       - name: Build all packages (incl. static Next.js 15 cockpit export)
         run: pnpm build
 
@@ -68,3 +73,5 @@ jobs:
         run: |
           node packages/cli/dist/cli.js receipt verify packages/demo-fixture/dist/demo-bundle.json --json
           node packages/cli/dist/cli.js receipt verify apps/web/public/demo-bundle.json --json
+          node packages/cli/dist/cli.js receipt verify apps/web/out/demo-bundle.json --json
+          node packages/cli/dist/cli.js receipt verify packages/cli/public/demo-bundle.json --json

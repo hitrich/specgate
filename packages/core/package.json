@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "Shared Zod schemas, SPEC.md parser, RFC 8785 canonical JSON, Ed25519 verification receipts, and PR Markdown renderer for SpecGate",
   "license": "MIT",
+  "homepage": "https://github.com/hitrich/specgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hitrich/specgate.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/hitrich/specgate/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
