@@ -1,0 +1,68 @@
+name: SpecGate CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-monorepo:
+    name: Build, Typecheck, Test, Benchmark & Live OS RO Sandbox Proof
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install bubblewrap (bwrap) & enable unprivileged userns for RO sandbox tests
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --version
+          docker --version
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build all packages (incl. static Next.js 15 cockpit export)
+        run: pnpm build
+
+      - name: Sync demo bundle & static cockpit export into CLI
+        run: node scripts/sync-demo.mjs --strict
+
+      - name: Typecheck all packages
+        run: pnpm typecheck
+
+      - name: Run workspace unit & integration tests
+        run: pnpm test
+
+      - name: Run 65-case Reward-Hacking AST Benchmark (50/50 TP, 0/15 FP)
+        run: pnpm benchmark
+
+      - name: Run live Linux bwrap-ro & Docker docker-ro kernel EROFS/EBUSY sandbox tests
+        env:
+          SPECGATE_RUN_LIVE_SANDBOX_TESTS: "1"
+          SPECGATE_DOCKER_IMAGE: "node:22-alpine"
+        run: pnpm --filter @specgate/verifier test
+
+      - name: Verify signed demo bundle receipts offline via CLI
+        run: |
+          node packages/cli/dist/cli.js receipt verify packages/demo-fixture/dist/demo-bundle.json --json
+          node packages/cli/dist/cli.js receipt verify apps/web/public/demo-bundle.json --json
