@@ -1,0 +1,52 @@
+{
+  "name": "@specgate/demo-fixture",
+  "version": "0.1.0",
+  "description": "22-file FastAPI + React Billing/Auth demo PR corpus, signed ReviewBundle, and 65-case Reward-Hacking benchmark dataset for SpecGate",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./spec-doc": {
+      "types": "./dist/spec-doc.d.ts",
+      "import": "./dist/spec-doc.js",
+      "default": "./dist/spec-doc.js"
+    },
+    "./raw-pr": {
+      "types": "./dist/raw-pr.d.ts",
+      "import": "./dist/raw-pr.js",
+      "default": "./dist/raw-pr.js"
+    },
+    "./benchmark-corpus": {
+      "types": "./dist/benchmark-corpus.d.ts",
+      "import": "./dist/benchmark-corpus.js",
+      "default": "./dist/benchmark-corpus.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node dist/generate-json.js",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "generate": "node dist/generate-json.js",
+    "benchmark": "node dist/run-benchmark.js",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@specgate/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@specgate/verifier": "workspace:*",
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
