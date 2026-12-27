@@ -8,6 +8,7 @@ import {
   type VerificationReceipt,
 } from '@specgate/core/browser';
 import { FALLBACK_REVIEW_BUNDLE } from '@/lib/fallback-bundle';
+import { withBasePath } from '@/lib/base-path';
 
 type InspectorMode = 'diff' | 'erofs' | 'crypto';
 
@@ -33,7 +34,7 @@ export function LiveReceiptWidget() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/demo-bundle.json', { cache: 'no-store' })
+    fetch(withBasePath('/demo-bundle.json'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: unknown) => {
         if (!json || cancelled) return;

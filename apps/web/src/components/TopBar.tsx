@@ -15,6 +15,7 @@ import {
   ShieldX,
 } from 'lucide-react';
 import type { ReviewBundle } from '@specgate/core/browser';
+import { withBasePath } from '@/lib/base-path';
 import { getVerdictMeta } from '@/lib/utils';
 
 export type CockpitViewMode = 'sliced' | 'flat';
@@ -87,7 +88,7 @@ export function TopBar({
         </div>
 
         <a
-          href="/overview/"
+          href={withBasePath('/overview/')}
           title="Explore SpecGate architecture & benchmark overview"
           className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[12px] font-medium text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/[0.06] transition-colors shrink-0"
         >

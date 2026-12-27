@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { LiveReceiptWidget } from './LiveReceiptWidget';
+import { withBasePath } from '@/lib/base-path';
 import { copyToClipboard } from '@/lib/utils';
 
 interface StageItem {
@@ -23,7 +24,7 @@ const STAGES: StageItem[] = [
       'Unmapped Scope Creep surfaces first, isolating the 3-file X-Debug-Tenant-Override bypass.',
       'Estimated human review drops from roughly 24 minutes in flat alphabetical diffs to 4 minutes.',
     ],
-    image: '/showcase/cockpit-unmapped-scope.png',
+    image: withBasePath('/showcase/cockpit-unmapped-scope.png'),
     alt: 'SpecGate cockpit isolating Slice 4 unmapped scope creep and AUTH-01 tenant isolation findings',
     caption: 'Slice 4 isolates an unrequested 3-file auth override with zero matching SPEC.md clauses.',
   },
@@ -35,7 +36,7 @@ const STAGES: StageItem[] = [
       'Linux bwrap --ro-bind rejects write attempts with EROFS and unlink attempts with EBUSY.',
       'Docker --mount readonly and pre/post testsTreeSha256 checks enforce the same invariant on macOS.',
     ],
-    image: '/showcase/cockpit-proof-crop.png',
+    image: withBasePath('/showcase/cockpit-proof-crop.png'),
     alt: 'Focused view of SpecGate Reward-Hack proof panel and OS kernel EROFS mount boundary',
     caption: 'Write probes against /work/tests/billing.spec.ts fail closed with kernel EROFS in 375 ms.',
   },
@@ -47,7 +48,7 @@ const STAGES: StageItem[] = [
       'Catches deleted assertions, weakened matchers, it.skip, lowered thresholds, and mutated fixtures.',
       'Pinpoints tests/billing.spec.ts line 84 (toBe(1999) to toBeGreaterThan(0)) and line 88 (it.skip).',
     ],
-    image: '/showcase/cockpit-reward-hack.png',
+    image: withBasePath('/showcase/cockpit-reward-hack.png'),
     alt: 'SpecGate Review Cockpit flagging weakened assertion on tests/billing.spec.ts line 84',
     caption: 'CodeMirror 6 aligns the exact mutated assertion beside its BILL-02 integer-cent contract.',
   },
@@ -59,7 +60,7 @@ const STAGES: StageItem[] = [
       'Reviewers verify receipts live inside the browser via WebCrypto subtle.verify() or offline via CLI.',
       'CI exit codes stay explicit: 0 for VERIFIED, 2 for REWARD_HACK_BLOCKED, 1 for FAILED.',
     ],
-    image: '/showcase/receipt-modal-valid.png',
+    image: withBasePath('/showcase/receipt-modal-valid.png'),
     alt: 'SpecGate Ed25519 Verification Receipt Inspector showing valid canonical SHA-256 and signature',
     caption: 'VERIFICATION_RECEIPT.json verifies in browser WebCrypto and exports paste-ready PR tables.',
   },
@@ -80,7 +81,7 @@ const SHOWCASE_VIEWS: ShowcaseView[] = [
     id: 'reward-hack',
     name: 'Reward-hack proof',
     tone: 'crimson',
-    image: '/showcase/cockpit-reward-hack.png',
+    image: withBasePath('/showcase/cockpit-reward-hack.png'),
     alt: 'SpecGate cockpit catching weakened proration assertion in tests/billing.spec.ts',
     fact: 'Surfaces weakened assertions, skipped race tests, and kernel EROFS proof directly above the CodeMirror 6 diff.',
     shortNote: 'Line 84 weakened matcher + EROFS mount proof',
@@ -89,7 +90,7 @@ const SHOWCASE_VIEWS: ShowcaseView[] = [
     id: 'unmapped',
     name: 'Unmapped scope creep',
     tone: 'emerald',
-    image: '/showcase/cockpit-unmapped-scope.png',
+    image: withBasePath('/showcase/cockpit-unmapped-scope.png'),
     alt: 'SpecGate cockpit isolating unmapped X-Debug-Tenant-Override bypass across three files',
     fact: 'Pulls unrequested cross-stack header bypasses out of 22 files and flags the violated AUTH-01 invariant.',
     shortNote: '3-file tenant bypass with zero SPEC.md clauses',
@@ -98,7 +99,7 @@ const SHOWCASE_VIEWS: ShowcaseView[] = [
     id: 'flat-chaos',
     name: 'Flat GitHub contrast',
     tone: 'surface',
-    image: '/showcase/cockpit-flat-chaos.png',
+    image: withBasePath('/showcase/cockpit-flat-chaos.png'),
     alt: 'SpecGate Flat GitHub Chaos contrast view showing 22 alphabetical ungrouped PR files',
     fact: 'Press f to compare 4 SpecGate Intent Slices against 22 ungrouped alphabetical files in an instant.',
     shortNote: '22 alphabetical files vs 4 spec-anchored slices',
@@ -107,7 +108,7 @@ const SHOWCASE_VIEWS: ShowcaseView[] = [
     id: 'receipt',
     name: 'WebCrypto receipt',
     tone: 'bone',
-    image: '/showcase/receipt-modal-valid.png',
+    image: withBasePath('/showcase/receipt-modal-valid.png'),
     alt: 'SpecGate Ed25519 Verification Receipt Modal with 1-bit tamper verification',
     fact: 'Press v to inspect canonical RFC 8785 digests, simulate a 1-bit tamper, or copy the GitHub PR summary.',
     shortNote: 'Live subtle.verify(Ed25519) + 1-bit tamper check',
@@ -200,7 +201,7 @@ export function OverviewClient() {
     <div ref={rootRef}>
       {/* Plain Navigation Bar */}
       <header className="ov-wrap ov-nav">
-        <a href="/" className="ov-wordmark" aria-label="SpecGate Cockpit Home">
+        <a href={withBasePath('/')} className="ov-wordmark" aria-label="SpecGate Cockpit Home">
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
             <path d="M2 2H15.5L20 6.5V20H2V2Z" fill="#F4F4F5" />
             <path d="M6 7H14.5M6 11H11.5M6 15H15.5" stroke="#09090B" strokeWidth="1.9" strokeLinecap="square" />
@@ -216,7 +217,7 @@ export function OverviewClient() {
           <a href="#benchmark" className="ov-nav-link">Benchmark</a>
         </nav>
 
-        <a href="/" className="ov-btn ov-btn-compact">
+        <a href={withBasePath('/')} className="ov-btn ov-btn-compact">
           Open Live Cockpit
         </a>
       </header>
@@ -239,7 +240,7 @@ export function OverviewClient() {
             </p>
 
             <div className="ov-hero-actions ov-rise" style={{ '--i': 3 } as React.CSSProperties}>
-              <a href="/" className="ov-btn">
+              <a href={withBasePath('/')} className="ov-btn">
                 Open Live Cockpit
               </a>
               <a href="#run-locally" className="ov-text-action">
@@ -483,7 +484,7 @@ export function OverviewClient() {
                 </p>
 
                 <div data-reveal="" style={{ '--stagger': 3 } as React.CSSProperties}>
-                  <a href="/" className="ov-btn">
+                  <a href={withBasePath('/')} className="ov-btn">
                     Try Demo PR #482
                   </a>
                 </div>
@@ -694,7 +695,7 @@ export function OverviewClient() {
           <div className="ov-footer-grid">
             <div className="ov-footer-col">
               <div className="ov-footer-col-title">Cockpit</div>
-              <a href="/" className="ov-footer-link">Open Live Demo</a>
+              <a href={withBasePath('/')} className="ov-footer-link">Open Live Demo</a>
               <a href="#guarantees" className="ov-footer-link">Guarantees</a>
               <a href="#pipeline" className="ov-footer-link">Split-Brain Flow</a>
               <a href="#benchmark" className="ov-footer-link">65-Case Benchmark</a>
@@ -728,7 +729,7 @@ export function OverviewClient() {
 
           <div className="ov-footer-bottom">
             <span>SpecGate · MIT License · Zero telemetry, zero OAuth required.</span>
-            <a href="/" className="ov-btn ov-btn-compact">
+            <a href={withBasePath('/')} className="ov-btn ov-btn-compact">
               Launch Demo PR #482
             </a>
           </div>

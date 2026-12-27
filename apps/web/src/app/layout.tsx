@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
+import { withBasePath } from '@/lib/base-path';
 import './globals.css';
 
 const inter = Inter({
@@ -20,8 +21,8 @@ export const metadata: Metadata = {
     'Local-first Spec-to-Delta AI PR Review Cockpit & OS-Sandboxed Split-Brain Verifier with live WebCrypto Ed25519 verification receipts.',
   icons: {
     icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', sizes: '32x32' },
+      { url: withBasePath('/icon.svg'), type: 'image/svg+xml' },
+      { url: withBasePath('/favicon.ico'), sizes: '32x32' },
     ],
   },
 };

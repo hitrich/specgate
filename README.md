@@ -3,8 +3,13 @@
 **Stop merging AI PRs that quietly weaken tests or smuggle unrequested bypasses past green CI.**
 
 [![CI](https://github.com/hitrich/specgate/actions/workflows/ci.yml/badge.svg)](https://github.com/hitrich/specgate/actions/workflows/ci.yml)
+[![Deploy GitHub Pages](https://github.com/hitrich/specgate/actions/workflows/pages.yml/badge.svg)](https://hitrich.github.io/specgate/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg?style=flat-square)](LICENSE)
 [![Node.js >= 22](https://img.shields.io/badge/Node-%3E%3D22-18181B.svg?style=flat-square)](package.json)
+
+**Live Demo (Zero Install · Live WebCrypto Ed25519 Verification):**
+- **Live Interactive 22-File Cockpit:** [https://hitrich.github.io/specgate/](https://hitrich.github.io/specgate/)
+- **Interactive Product Overview:** [https://hitrich.github.io/specgate/overview/](https://hitrich.github.io/specgate/overview/)
 
 SpecGate is a local-first **Spec-to-Delta AI PR Review Cockpit** and **OS-Sandboxed Split-Brain Verifier**. It partitions sprawling diffs into `SPEC.md`-anchored Intent Slices, isolates unmapped scope creep at the top of the review queue, executes untouched base-branch tests inside kernel-enforced read-only mounts (`bwrap --ro-bind` / `docker --mount readonly`), flags reward-hacking test mutations via static AST analysis, and signs every run as a tamper-evident **Ed25519** receipt verifiable live in the browser.
 

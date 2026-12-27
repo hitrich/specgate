@@ -26,6 +26,7 @@ import { ReceiptModal } from '@/components/ReceiptModal';
 import { CommandPalette } from '@/components/CommandPalette';
 import { StatusBar } from '@/components/StatusBar';
 import { FALLBACK_REVIEW_BUNDLE } from '@/lib/fallback-bundle';
+import { withBasePath } from '@/lib/base-path';
 import { copyToClipboard } from '@/lib/utils';
 
 type DataSource = 'live-api' | 'static-demo' | 'fallback';
@@ -160,8 +161,8 @@ export function ReviewCockpit() {
           searchParams?.get('mode') === 'local');
 
       const candidates: { url: string; source: DataSource }[] = isLocalCliMode
-        ? [{ url: '/api/bundle', source: 'live-api' }]
-        : [{ url: '/demo-bundle.json', source: 'static-demo' }];
+        ? [{ url: withBasePath('/api/bundle'), source: 'live-api' }]
+        : [{ url: withBasePath('/demo-bundle.json'), source: 'static-demo' }];
 
       let lastErr = 'Failed to fetch review bundle.';
 
@@ -337,7 +338,7 @@ export function ReviewCockpit() {
         }
 
         if (dataSource === 'live-api') {
-          fetch(`/api/slice/${encodeURIComponent(sliceId)}/verify`, {
+          fetch(withBasePath(`/api/slice/${encodeURIComponent(sliceId)}/verify`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ verified: nowVerified }),

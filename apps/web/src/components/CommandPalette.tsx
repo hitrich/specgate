@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ReviewBundle } from '@specgate/core/browser';
 import type { CockpitViewMode } from '@/components/TopBar';
+import { withBasePath } from '@/lib/base-path';
 import { getSliceStatusMeta } from '@/lib/utils';
 
 interface CommandPaletteProps {
@@ -173,7 +174,7 @@ export function CommandPalette({
                 value="open specgate product overview benchmark architecture"
                 onSelect={() => {
                   onClose();
-                  window.location.href = '/overview/';
+                  window.location.href = withBasePath('/overview/');
                 }}
               >
                 <span className="flex items-center gap-2">
