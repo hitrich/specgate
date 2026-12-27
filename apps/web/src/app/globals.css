@@ -1,0 +1,353 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --sg-canvas: #09090B;
+  --sg-rail: #0F0F12;
+  --sg-surface: #141418;
+  --sg-hover: #1C1C22;
+  --sg-border: rgba(255, 255, 255, 0.08);
+  --sg-border-strong: rgba(255, 255, 255, 0.14);
+  --sg-text: #EDEDEF;
+  --sg-text-secondary: #A1A1AA;
+  --sg-text-muted: #71717A;
+
+  --sg-emerald: #10B981;
+  --sg-crimson: #EF4444;
+  --sg-amber: #F59E0B;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-icon: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--sg-canvas);
+  color: var(--sg-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+/* Crisp Linear-caliber subtle scrollbars */
+.sg-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+.sg-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.sg-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sg-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.11);
+  border-radius: 9999px;
+}
+
+.sg-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Tactile button press feedback (Emil Kowalski: scale 0.96, exact property) */
+.sg-press {
+  transition-property: transform, background-color, border-color, color;
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.sg-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Contextual icon crossfade (scale 0.25->1, opacity 0->1, blur 4px->0) */
+.sg-icon-swap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-icon-layer {
+  transition-property: opacity, transform, filter;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-icon);
+}
+
+.sg-icon-layer[data-visible="true"] {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+}
+
+.sg-icon-layer[data-visible="false"] {
+  opacity: 0;
+  transform: scale(0.25);
+  filter: blur(4px);
+  pointer-events: none;
+}
+
+/* Modal overlay & dialog entrance (centered origin, starts from scale 0.96) */
+.sg-modal-backdrop {
+  opacity: 1;
+  transition-property: opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+}
+
+@starting-style {
+  .sg-modal-backdrop {
+    opacity: 0;
+  }
+}
+
+.sg-modal-panel {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transform-origin: center;
+  transition-property: opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 20px 50px -12px rgba(0, 0, 0, 0.8),
+    0 8px 20px -8px rgba(0, 0, 0, 0.6);
+}
+
+@starting-style {
+  .sg-modal-panel {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+}
+
+/* Restrained crimson beacon for REWARD HACK DETECTED */
+@keyframes sgCrimsonPulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0);
+  }
+}
+
+.sg-crimson-dot {
+  animation: sgCrimsonPulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Toast notification */
+.sg-toast {
+  opacity: 1;
+  transform: translateY(0);
+  transition-property: opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 12px 32px -8px rgba(0, 0, 0, 0.75);
+}
+
+@starting-style {
+  .sg-toast {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* CodeMirror 6 diff workbench overrides (exact 20px line grid for 0.0000 CLS) */
+.cm-specgate-host .cm-editor {
+  background-color: #0C0C0F;
+  font-family: var(--font-mono);
+  font-size: 12.25px;
+  line-height: 20px;
+  outline: none;
+}
+
+.cm-specgate-host .cm-scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  font-family: var(--font-mono);
+  line-height: 20px;
+  scrollbar-width: none;
+}
+
+.cm-specgate-host .cm-scroller::-webkit-scrollbar {
+  height: 0px;
+}
+
+.cm-specgate-host .cm-content {
+  padding: 6px 0;
+  caret-color: transparent;
+}
+
+.cm-specgate-host .cm-line {
+  padding: 0 16px 0 10px;
+  line-height: 20px;
+}
+
+.cm-specgate-host .cm-gutters {
+  background-color: #0E0E12;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  color: #52525B;
+  user-select: none;
+}
+
+.cm-specgate-host .cm-gutterElement {
+  display: flex;
+  align-items: center;
+}
+
+.cm-specgate-host .cm-diff-line-add {
+  background-color: rgba(16, 185, 129, 0.10);
+  box-shadow: inset 2px 0 0 rgba(16, 185, 129, 0.68);
+}
+
+.cm-specgate-host .cm-diff-line-del {
+  background-color: rgba(239, 68, 68, 0.11);
+  box-shadow: inset 2px 0 0 rgba(239, 68, 68, 0.72);
+}
+
+.cm-specgate-host .cm-diff-line-cheat {
+  background-color: rgba(239, 68, 68, 0.19);
+  box-shadow: inset 2px 0 0 #EF4444;
+}
+
+.cm-specgate-host .cm-diff-gutter-row {
+  display: grid;
+  grid-template-columns: 36px 36px 18px;
+  align-items: center;
+  height: 20px;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.cm-specgate-host .cm-diff-gutter-old,
+.cm-specgate-host .cm-diff-gutter-new {
+  text-align: right;
+  padding-right: 7px;
+  color: #52525B;
+}
+
+.cm-specgate-host .cm-diff-gutter-sign {
+  text-align: center;
+  font-weight: 500;
+}
+
+.cm-specgate-host .cm-diff-gutter-row[data-type="add"] .cm-diff-gutter-new {
+  color: rgba(16, 185, 129, 0.78);
+}
+
+.cm-specgate-host .cm-diff-gutter-row[data-type="add"] .cm-diff-gutter-sign {
+  color: #10B981;
+}
+
+.cm-specgate-host .cm-diff-gutter-row[data-type="del"] .cm-diff-gutter-old {
+  color: rgba(239, 68, 68, 0.8);
+}
+
+.cm-specgate-host .cm-diff-gutter-row[data-type="del"] .cm-diff-gutter-sign {
+  color: #EF4444;
+}
+
+/* cmdk styling (zero open/close animation — Raycast instant speed) */
+[cmdk-root] {
+  width: 100%;
+  background: #111115;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 24px 64px -12px rgba(0, 0, 0, 0.85),
+    0 8px 20px -6px rgba(0, 0, 0, 0.65);
+}
+
+[cmdk-group-heading] {
+  padding: 8px 12px 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #71717A;
+}
+
+[cmdk-item] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin: 0 6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: #D4D4D8;
+  cursor: pointer;
+  user-select: none;
+}
+
+[cmdk-item][data-selected="true"] {
+  background: #1C1C22;
+  color: #FAFAFA;
+}
+
+[cmdk-empty] {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #71717A;
+}
+
+/* Keyboard cap badge */
+.sg-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  color: #A1A1AA;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  .sg-crimson-dot {
+    animation: none;
+  }
+  .sg-modal-panel,
+  .sg-toast,
+  .sg-press,
+  .sg-icon-layer {
+    transition-duration: 0.01ms !important;
+  }
+}
