@@ -7,6 +7,7 @@ import {
   generateEd25519KeyPair,
   sha256Hex,
   signReceipt,
+  type AdversarialFinding,
   type CheatFinding,
   type ReviewBundle,
   type SandboxMode,
@@ -79,13 +80,22 @@ export function buildStaticPrReceipt(opts: {
   unmappedSlices: number;
   testsTouched: number;
   cheatFindings: CheatFinding[];
+  adversarialFindings?: AdversarialFinding[];
   durationMs: number;
 }): VerificationReceipt {
   const keyPair = generateEd25519KeyPair();
+  const adversarialFindings = opts.adversarialFindings ?? [];
   const hasBlockingCheat = opts.cheatFindings.some(
     (f) => f.severity === 'critical' || f.severity === 'high'
   );
-  const verdict = hasBlockingCheat ? 'REWARD_HACK_BLOCKED' : 'VERIFIED';
+  const hasCriticalAdversarial = adversarialFindings.some(
+    (f) => f.severity === 'critical'
+  );
+  const verdict = hasBlockingCheat
+    ? 'REWARD_HACK_BLOCKED'
+    : hasCriticalAdversarial
+      ? 'FAILED'
+      : 'VERIFIED';
   const now = new Date().toISOString();
 
   return signReceipt(
@@ -121,7 +131,7 @@ export function buildStaticPrReceipt(opts: {
         },
       ],
       cheatFindings: opts.cheatFindings,
-      adversarialFindings: [],
+      adversarialFindings,
       summary: {
         filesChanged: opts.filesChanged,
         additions: opts.additions,

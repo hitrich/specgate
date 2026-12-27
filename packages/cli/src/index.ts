@@ -1,5 +1,9 @@
 export { startCockpitServer } from './server.js';
-export type { CockpitServerHandle, CockpitServerOptions } from './server.js';
+export type {
+  AdversarialRequestOptions,
+  CockpitServerHandle,
+  CockpitServerOptions,
+} from './server.js';
 export {
   formatReceiptVerifyOutput,
   formatReviewBundleSummary,

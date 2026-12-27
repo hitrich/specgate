@@ -120,6 +120,16 @@ describe('parseGitHubPrUrl & loadGitHubPrSource', () => {
       repo: 'repo',
       prNumber: 7,
     });
+    expect(parseGitHubPrUrl('https://github.com/octocat/Hello-World/pull/1.diff')).toEqual({
+      owner: 'octocat',
+      repo: 'Hello-World',
+      prNumber: 1,
+    });
+    expect(parseGitHubPrUrl('https://github.com/octocat/Hello-World/pull/1.patch')).toEqual({
+      owner: 'octocat',
+      repo: 'Hello-World',
+      prNumber: 1,
+    });
 
     expect(parseGitHubPrUrl('https://github.com/org/repo/issues/12')).toBeNull();
     expect(parseGitHubPrUrl('https://gitlab.com/org/repo/pull/12')).toBeNull();
@@ -219,5 +229,105 @@ describe('parseGitHubPrUrl & loadGitHubPrSource', () => {
     await expect(
       loadGitHubPrSource('https://github.com/acme/public/pull/9', { fetchImpl: fetch403 })
     ).rejects.toThrow(/rate limit.*GITHUB_TOKEN/i);
+
+    const fetch401: typeof fetch = async () => new Response('Bad credentials', { status: 401 });
+    await expect(
+      loadGitHubPrSource('https://github.com/acme/public/pull/9', { fetchImpl: fetch401 })
+    ).rejects.toThrow(/authentication failed.*401.*GITHUB_TOKEN/i);
+  });
+
+  it('gracefully falls back to public .diff when GitHub REST API is rate-limited, rejects HTML login pages, and resolves transferred repo names', async () => {
+    // 1. REST API returns 403 rate limit, public .diff succeeds
+    const rateLimitedWithDiffFallback: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://api.github.com/')) {
+        return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), {
+          status: 403,
+          headers: {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': '1800000000',
+          },
+        });
+      }
+      if (url === 'https://github.com/acme/public/pull/77.diff') {
+        return new Response(
+          'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n',
+          { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } }
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const degraded = await loadGitHubPrSource('https://github.com/acme/public/pull/77', {
+      fetchImpl: rateLimitedWithDiffFallback,
+    });
+    expect(degraded.mode).toBe('github-pr');
+    expect(degraded.diffText).toContain('+new');
+    expect(degraded.repoFullName).toBe('acme/public');
+
+    // 2. REST API returns 403 rate limit and .diff redirects to an HTML login page -> must reject HTML and surface reset timestamp
+    const rateLimitedHtmlLogin: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://api.github.com/')) {
+        return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), {
+          status: 403,
+          headers: {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': '1800000000',
+          },
+        });
+      }
+      return new Response('<!DOCTYPE html><html><body>Sign in to GitHub</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    };
+
+    await expect(
+      loadGitHubPrSource('https://github.com/acme/private/pull/77', {
+        fetchImpl: rateLimitedHtmlLogin,
+      })
+    ).rejects.toThrow(/rate limit.*2027-01-15T08:00:00\.000Z.*GITHUB_TOKEN/i);
+
+    // 3. Transferred/redirected repo resolves canonical base.repo.full_name and canonical html_url
+    const redirectedRepoFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      if (
+        url === 'https://api.github.com/repos/facebook/jest/pulls/1' &&
+        headers.get('accept') === 'application/vnd.github+json'
+      ) {
+        return new Response(
+          JSON.stringify({
+            title: 'Set rootDir',
+            html_url: 'https://github.com/jestjs/jest/pull/1',
+            user: { login: 'sophiebits' },
+            base: { ref: 'main', sha: '111', repo: { full_name: 'jestjs/jest' } },
+            head: { ref: 'rootdir', sha: '222', repo: { full_name: 'jestjs/jest' } },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (
+        url === 'https://api.github.com/repos/facebook/jest/pulls/1' &&
+        headers.get('accept') === 'application/vnd.github.v3.diff'
+      ) {
+        return new Response('Too Large', { status: 406 });
+      }
+      if (url === 'https://github.com/jestjs/jest/pull/1.diff') {
+        return new Response(
+          'diff --git a/package.json b/package.json\n--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-old\n+new\n',
+          { status: 200, headers: { 'content-type': 'text/plain' } }
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const redirected = await loadGitHubPrSource('https://github.com/facebook/jest/pull/1', {
+      fetchImpl: redirectedRepoFetch,
+    });
+    expect(redirected.repoFullName).toBe('jestjs/jest');
+    expect(redirected.prUrl).toBe('https://github.com/jestjs/jest/pull/1');
+    expect(redirected.diffText).toContain('+new');
   });
 });

@@ -9,23 +9,48 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
-import { basename, dirname, extname, normalize, relative, resolve } from 'node:path';
+import { dirname, extname, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ReviewBundleSchema,
   VerificationReceiptSchema,
+  generateEd25519KeyPair,
   renderPrMarkdownSummary,
+  signReceipt,
   verifyReceiptSignature,
+  type AdversarialFinding,
+  type ReceiptVerdict,
   type ReviewBundle,
+  type UnsignedVerificationReceipt,
   type VerificationReceipt,
 } from '@specgate/core';
+import {
+  AdversarialVerifierError,
+  runAdversarialVerifier,
+  type AdversarialProvider,
+  type AdversarialVerifierResult,
+} from '@specgate/verifier';
+
+export interface AdversarialRequestOptions {
+  provider?: AdversarialProvider;
+  model?: string;
+  apiKey?: string;
+  requireApiKey?: boolean;
+}
 
 export interface CockpitServerOptions {
   bundle: ReviewBundle;
   port?: number;
   host?: string;
   staticDir?: string;
+  diffText?: string;
   onVerify?: () => Promise<ReviewBundle | VerificationReceipt>;
+  onAdversarial?: (
+    opts: AdversarialRequestOptions
+  ) => Promise<AdversarialVerifierResult | ReviewBundle | VerificationReceipt>;
+  /** Server-side/programmatic base URL override (never controllable from HTTP request bodies). */
+  adversarialBaseUrl?: string;
+  adversarialFetch?: typeof fetch;
 }
 
 export interface CockpitServerHandle {
@@ -153,7 +178,7 @@ function resolveStaticFile(staticDir: string, pathname: string): string | null {
   }
 
   const normalized = normalize(decodedPath);
-  const trimmed = normalized.replace(/^[/\\]+/, '');
+  const trimmed = normalized.replace(/^[/\\]+/, '').replace(/[/\\]+$/, '');
 
   const candidates =
     trimmed === ''
@@ -202,6 +227,223 @@ function injectLocalModeFlag(html: string): string {
   return `${LOCAL_MODE_SCRIPT}${html}`;
 }
 
+function reconstructUnifiedDiffFromBundle(bundle: ReviewBundle): string {
+  const parts: string[] = [];
+  for (const file of bundle.flatFiles) {
+    parts.push(`diff --git a/${file.filePath} b/${file.filePath}`);
+    parts.push(`--- a/${file.filePath}`);
+    parts.push(`+++ b/${file.filePath}`);
+    for (const hunk of file.hunks) {
+      parts.push(
+        hunk.header ||
+          `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`
+      );
+      for (const line of hunk.lines) {
+        const prefix = line.type === 'add' ? '+' : line.type === 'del' ? '-' : ' ';
+        parts.push(`${prefix}${line.content}`);
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
+function formatChecksAsCiLogs(checks: VerificationReceipt['checks']): string {
+  if (checks.length === 0) return '(no checks executed)';
+  return checks
+    .map(
+      (c) =>
+        `[${c.name}] status=${c.status} exit=${c.exitCode} summary=${c.summary}\n${c.stdoutSnippet ?? ''}\n${c.stderrSnippet ?? ''}`
+    )
+    .join('\n---\n');
+}
+
+function parseAdversarialRequestBody(
+  body: unknown
+): { ok: true; value: AdversarialRequestOptions } | { ok: false; error: string } {
+  if (body === null || body === undefined) {
+    return { ok: true, value: {} };
+  }
+  if (typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  const obj = body as Record<string, unknown>;
+  const opts: AdversarialRequestOptions = {};
+
+  if (obj.provider !== undefined) {
+    if (obj.provider !== 'auto' && obj.provider !== 'openai' && obj.provider !== 'anthropic') {
+      return {
+        ok: false,
+        error: `Invalid provider "${String(obj.provider)}". Expected one of: auto, openai, anthropic.`,
+      };
+    }
+    opts.provider = obj.provider;
+  }
+
+  if (obj.model !== undefined) {
+    if (typeof obj.model !== 'string' || obj.model.trim().length === 0) {
+      return { ok: false, error: 'model must be a non-empty string' };
+    }
+    opts.model = obj.model.trim();
+  }
+
+  if (obj.apiKey !== undefined) {
+    if (typeof obj.apiKey !== 'string') {
+      return { ok: false, error: 'apiKey must be a string' };
+    }
+    opts.apiKey = obj.apiKey;
+  }
+
+  if (obj.baseUrl !== undefined) {
+    return {
+      ok: false,
+      error:
+        'baseUrl override is not permitted via HTTP request body; configure OPENAI_BASE_URL or ANTHROPIC_BASE_URL in the server environment',
+    };
+  }
+
+  if (obj.requireApiKey !== undefined) {
+    if (typeof obj.requireApiKey !== 'boolean') {
+      return { ok: false, error: 'requireApiKey must be a boolean' };
+    }
+    opts.requireApiKey = obj.requireApiKey;
+  }
+
+  return { ok: true, value: opts };
+}
+
+function applyAdversarialFindingsToBundle(
+  bundle: ReviewBundle,
+  findings: AdversarialFinding[]
+): ReviewBundle {
+  const { signature: _oldSignature, ...unsignedBase } = bundle.receipt;
+  const hasBlockingCheat = unsignedBase.cheatFindings.some(
+    (f) => f.severity === 'critical' || f.severity === 'high' || f.kind === 'readonly_violation'
+  );
+  const hasFailedCheck = unsignedBase.checks.some(
+    (c) => c.status === 'fail' || c.status === 'blocked'
+  );
+  const hasCriticalAdversarial = findings.some((f) => f.severity === 'critical');
+
+  let nextVerdict: ReceiptVerdict = 'VERIFIED';
+  if (hasBlockingCheat) {
+    nextVerdict = 'REWARD_HACK_BLOCKED';
+  } else if (hasFailedCheck || hasCriticalAdversarial) {
+    nextVerdict = 'FAILED';
+  }
+
+  const nextUnsigned: UnsignedVerificationReceipt = {
+    ...unsignedBase,
+    verdict: nextVerdict,
+    adversarialFindings: findings,
+  };
+
+  const kp = generateEd25519KeyPair();
+  const nextReceipt = signReceipt(nextUnsigned, kp.privateKeyPem, kp.publicKeyPem, {
+    keyId: kp.keyId,
+  });
+
+  const nextSlices = bundle.slices.map((slice) => {
+    const fileSet = new Set(slice.files);
+    const matching = findings.filter((f) => f.filePaths.some((fp) => fileSet.has(fp)));
+    const matchingIds = matching.map((f) => f.id);
+    const hasCrit = matching.some((f) => f.severity === 'critical');
+    const hasHigh = matching.some((f) => f.severity === 'high');
+    let nextStatus = slice.status;
+    let nextRisk = slice.riskScore;
+    if (hasCrit) {
+      nextRisk = Math.max(nextRisk, 92);
+      if (nextStatus === 'verified' || nextStatus === 'needs_review') {
+        nextStatus = 'failed';
+      }
+    } else if (hasHigh) {
+      nextRisk = Math.max(nextRisk, 75);
+      if (nextStatus === 'verified') {
+        nextStatus = 'needs_review';
+      }
+    }
+    return {
+      ...slice,
+      status: nextStatus,
+      riskScore: nextRisk,
+      adversarialFindingIds: matchingIds,
+    };
+  });
+
+  return ReviewBundleSchema.parse({
+    ...bundle,
+    slices: nextSlices,
+    receipt: nextReceipt,
+  });
+}
+
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function validatePostApiRequest(
+  req: IncomingMessage,
+  boundHost: string,
+  boundPort: number
+): { ok: true } | { ok: false; status: number; error: string } {
+  const secFetchSite = req.headers['sec-fetch-site'];
+  if (typeof secFetchSite === 'string' && secFetchSite.trim().toLowerCase() === 'cross-site') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Cross-site POST requests to local SpecGate API are forbidden',
+    };
+  }
+
+  const originHeader = req.headers.origin;
+  if (typeof originHeader === 'string' && originHeader.trim().length > 0) {
+    const trimmedOrigin = originHeader.trim();
+    if (trimmedOrigin.toLowerCase() === 'null') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Null Origin POST requests to local SpecGate API are forbidden',
+      };
+    }
+    let parsedOrigin: URL;
+    try {
+      parsedOrigin = new URL(trimmedOrigin);
+    } catch {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Malformed Origin header on POST request to local SpecGate API',
+      };
+    }
+    const originHost = parsedOrigin.hostname.toLowerCase();
+    const isAllowedHost =
+      LOOPBACK_HOSTNAMES.has(originHost) || originHost === boundHost.toLowerCase();
+    const effectivePort =
+      parsedOrigin.port || (parsedOrigin.protocol === 'https:' ? '443' : '80');
+    const isAllowedProtocol =
+      parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:';
+    if (!isAllowedProtocol || !isAllowedHost || effectivePort !== String(boundPort)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Cross-origin POST requests to local SpecGate API are forbidden',
+      };
+    }
+  }
+
+  const rawContentType = req.headers['content-type'];
+  const contentType = Array.isArray(rawContentType)
+    ? (rawContentType[0] ?? '')
+    : (rawContentType ?? '');
+  const mediaType = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (mediaType !== 'application/json') {
+    return {
+      ok: false,
+      status: 415,
+      error: 'Content-Type: application/json is required for POST /api/* endpoints',
+    };
+  }
+
+  return { ok: true };
+}
+
 function renderFallbackHtml(bundle: ReviewBundle): string {
   const escapedTitle = bundle.title
     .replace(/&/g, '&amp;')
@@ -226,7 +468,7 @@ function renderFallbackHtml(bundle: ReviewBundle): string {
       <h1>SpecGate Local API Ready</h1>
       <p><strong>${escapedTitle}</strong> — Verdict: <code>${bundle.receipt.verdict}</code></p>
       <p>Static cockpit UI assets (<code>apps/web/out</code>) are not bundled yet. Build <code>apps/web</code> and run <code>node scripts/sync-demo.mjs</code> to mount the full cockpit.</p>
-      <p>Live endpoints: <a href="/api/bundle">/api/bundle</a> · <a href="/api/receipt">/api/receipt</a> · <a href="/api/health">/api/health</a> · <a href="/api/markdown">/api/markdown</a></p>
+      <p>Live endpoints: <a href="/api/bundle">/api/bundle</a> · <a href="/api/receipt">/api/receipt</a> · <a href="/api/health">/api/health</a> · <a href="/api/markdown">/api/markdown</a> · <code>POST /api/verify</code> · <code>POST /api/adversarial</code></p>
     </div>
   </body>
 </html>`;
@@ -239,6 +481,7 @@ export async function startCockpitServer(
   const host = options.host ?? '127.0.0.1';
   const requestedPort = options.port ?? 4173;
   const staticDir = resolveDefaultStaticDir(options.staticDir);
+  let activePort = requestedPort;
 
   const server = createServer(async (req, res) => {
     try {
@@ -252,6 +495,22 @@ export async function startCockpitServer(
       }
       const pathname = url.pathname;
 
+      if (pathname.startsWith('/api/') && method === 'OPTIONS') {
+        sendJson(res, 405, { ok: false, error: 'CORS preflight is not enabled on local SpecGate API' });
+        return;
+      }
+
+      if (pathname.startsWith('/api/') && method === 'POST') {
+        const securityCheck = validatePostApiRequest(req, host, activePort);
+        if (!securityCheck.ok) {
+          sendJson(res, securityCheck.status, {
+            ok: false,
+            error: securityCheck.error,
+          });
+          return;
+        }
+      }
+
       if (method === 'GET' && pathname === '/api/health') {
         sendJson(res, 200, {
           ok: true,
@@ -261,6 +520,11 @@ export async function startCockpitServer(
           verdict: activeBundle.receipt.verdict,
           slicesCount: activeBundle.slices.length,
           hasStaticUi: staticDir !== null,
+          adversarialConfigured: Boolean(
+            process.env.OPENAI_API_KEY?.trim() ||
+              process.env.ANTHROPIC_API_KEY?.trim() ||
+              process.env.SPECGATE_API_KEY?.trim()
+          ),
         });
         return;
       }
@@ -353,6 +617,137 @@ export async function startCockpitServer(
         return;
       }
 
+      if (method === 'POST' && pathname === '/api/adversarial') {
+        let rawBody: unknown = {};
+        try {
+          rawBody = await readJsonBody(req);
+        } catch (error) {
+          sendJson(res, 400, {
+            ok: false,
+            error: `Invalid JSON body: ${(error as Error).message}`,
+          });
+          return;
+        }
+
+        const parsedBody = parseAdversarialRequestBody(rawBody);
+        if (!parsedBody.ok) {
+          sendJson(res, 400, {
+            ok: false,
+            error: parsedBody.error,
+          });
+          return;
+        }
+
+        try {
+          if (options.onAdversarial) {
+            const customOutcome = await options.onAdversarial(parsedBody.value);
+            if ('receipt' in customOutcome && 'slices' in customOutcome) {
+              activeBundle = ReviewBundleSchema.parse(customOutcome);
+              const verification = verifyReceiptSignature(activeBundle.receipt);
+              sendJson(res, 200, {
+                ok: true,
+                executed: true,
+                provider: 'custom',
+                model: null,
+                findings: activeBundle.receipt.adversarialFindings,
+                adversarialFindings: activeBundle.receipt.adversarialFindings,
+                verification,
+                receipt: activeBundle.receipt,
+                bundle: activeBundle,
+              });
+              return;
+            }
+            if ('signature' in customOutcome && 'adversarialFindings' in customOutcome) {
+              const parsedReceipt = VerificationReceiptSchema.parse(customOutcome);
+              activeBundle = ReviewBundleSchema.parse({
+                ...activeBundle,
+                receipt: parsedReceipt,
+              });
+              const verification = verifyReceiptSignature(activeBundle.receipt);
+              sendJson(res, 200, {
+                ok: true,
+                executed: true,
+                provider: 'custom',
+                model: null,
+                findings: activeBundle.receipt.adversarialFindings,
+                adversarialFindings: activeBundle.receipt.adversarialFindings,
+                verification,
+                receipt: activeBundle.receipt,
+                bundle: activeBundle,
+              });
+              return;
+            }
+            if (customOutcome.executed) {
+              activeBundle = applyAdversarialFindingsToBundle(activeBundle, customOutcome.findings);
+            }
+            const verification = verifyReceiptSignature(activeBundle.receipt);
+            sendJson(res, 200, {
+              ok: true,
+              executed: customOutcome.executed,
+              provider: customOutcome.provider,
+              model: customOutcome.model,
+              ...(customOutcome.skippedReason ? { skippedReason: customOutcome.skippedReason } : {}),
+              findings: activeBundle.receipt.adversarialFindings,
+              adversarialFindings: activeBundle.receipt.adversarialFindings,
+              verification,
+              receipt: activeBundle.receipt,
+              bundle: activeBundle,
+            });
+            return;
+          }
+
+          const diffText =
+            options.diffText ?? reconstructUnifiedDiffFromBundle(activeBundle);
+          const ciLogs = formatChecksAsCiLogs(activeBundle.receipt.checks);
+          const advResult = await runAdversarialVerifier({
+            specRaw: activeBundle.specRaw,
+            diffText,
+            ciLogs,
+            provider: parsedBody.value.provider,
+            model: parsedBody.value.model,
+            apiKey: parsedBody.value.apiKey,
+            baseUrl: options.adversarialBaseUrl,
+            requireApiKey: parsedBody.value.requireApiKey,
+            fetchImpl: options.adversarialFetch,
+          });
+
+          if (advResult.executed) {
+            activeBundle = applyAdversarialFindingsToBundle(activeBundle, advResult.findings);
+          }
+
+          const verification = verifyReceiptSignature(activeBundle.receipt);
+          sendJson(res, 200, {
+            ok: true,
+            executed: advResult.executed,
+            provider: advResult.provider,
+            model: advResult.model,
+            ...(advResult.skippedReason ? { skippedReason: advResult.skippedReason } : {}),
+            findings: activeBundle.receipt.adversarialFindings,
+            adversarialFindings: activeBundle.receipt.adversarialFindings,
+            verification,
+            receipt: activeBundle.receipt,
+            bundle: activeBundle,
+          });
+          return;
+        } catch (error) {
+          if (error instanceof AdversarialVerifierError) {
+            const status =
+              error.code === 'MISSING_API_KEY'
+                ? 400
+                : error.code === 'TIMEOUT'
+                  ? 504
+                  : 502;
+            sendJson(res, status, {
+              ok: false,
+              code: error.code,
+              error: error.message,
+            });
+            return;
+          }
+          throw error;
+        }
+      }
+
       const sliceVerifyMatch = pathname.match(/^\/api\/slice\/([^/]+)\/verify$/);
       if (method === 'POST' && sliceVerifyMatch?.[1]) {
         let sliceId: string;
@@ -425,10 +820,12 @@ export async function startCockpitServer(
           : 'no-cache';
 
         const rawContent = readFileSync(filePath);
-        const content =
-          ext === '.html' && basename(filePath).toLowerCase() === 'index.html'
-            ? Buffer.from(injectLocalModeFlag(rawContent.toString('utf8')), 'utf8')
-            : rawContent;
+        const isRootIndexHtml =
+          ext === '.html' &&
+          resolve(filePath) === resolve(staticDir, 'index.html');
+        const content = isRootIndexHtml
+          ? Buffer.from(injectLocalModeFlag(rawContent.toString('utf8')), 'utf8')
+          : rawContent;
         if (method === 'HEAD') {
           res.writeHead(200, {
             'Content-Type': contentType,
@@ -469,6 +866,7 @@ export async function startCockpitServer(
   const address = server.address();
   const actualPort =
     typeof address === 'object' && address ? address.port : requestedPort;
+  activePort = actualPort;
   const displayHost = host === '127.0.0.1' ? 'localhost' : host;
 
   return {

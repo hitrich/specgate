@@ -13,7 +13,11 @@ import {
   parseGitHubPrUrl,
   parseUnifiedDiff,
 } from '@specgate/slicer';
-import { scanDiffForCheating, verifyRepository } from '@specgate/verifier';
+import {
+  runAdversarialVerifier,
+  scanDiffForCheating,
+  verifyRepository,
+} from '@specgate/verifier';
 import {
   buildStaticPrReceipt,
   loadDemoBundle,
@@ -59,22 +63,44 @@ export async function resolveReviewBundle(
     }
 
     const source = await loadGitHubPrSource(prUrl, {
-      token: process.env.GITHUB_TOKEN,
+      token: process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN,
     });
     const parsedDiff = parseUnifiedDiff(source.diffText);
     const cheatFindings = scanDiffForCheating(parsedDiff.hunks, {
       newFiles: source.fileContents,
     });
     const specClauses = source.specRaw ? parseSpecMarkdown(source.specRaw) : [];
+
+    let adversarialFindings: ReviewBundle['receipt']['adversarialFindings'] = [];
+    if (options.adversarial) {
+      const adv = await runAdversarialVerifier({
+        specRaw: source.specRaw,
+        diffText: source.diffText,
+        ciLogs:
+          cheatFindings.length > 0
+            ? `Static AST anti-cheat detected ${cheatFindings.length} finding(s).`
+            : 'Static AST anti-cheat: 0 findings (GitHub PR read-only mode).',
+      });
+      if (!adv.executed) {
+        process.stderr.write(
+          `${pc.yellow('Warning:')} Adversarial invariant verification was skipped: ${
+            adv.skippedReason ?? 'no API key configured'
+          }\n`
+        );
+      }
+      adversarialFindings = adv.findings;
+    }
+
     const previewSlices = buildIntentSlices({
       parsedDiff,
       specClauses,
       cheatFindings,
+      adversarialFindings,
       fileContents: source.fileContents,
     });
 
     const receipt = buildStaticPrReceipt({
-      repoName: `${parsedUrl.owner}/${parsedUrl.repo}`,
+      repoName: source.repoFullName ?? `${parsedUrl.owner}/${parsedUrl.repo}`,
       baseRef: source.baseBranch,
       headRef: source.headBranch,
       headSha: source.headSha ?? `pr-${parsedUrl.prNumber}`,
@@ -87,6 +113,7 @@ export async function resolveReviewBundle(
       unmappedSlices: previewSlices.filter((s) => s.status === 'unmapped_scope').length,
       testsTouched: parsedDiff.files.filter((f) => f.isTestFile).length,
       cheatFindings,
+      adversarialFindings,
       durationMs: Math.max(1, Date.now() - startedAt),
     });
 
@@ -145,16 +172,43 @@ export async function resolveReviewBundle(
       slicesTotal: preSlices.length,
       unmappedSlices: preSlices.filter((s) => s.status === 'unmapped_scope').length,
     });
+    if (options.adversarial && !verifyResult.adversarial.executed) {
+      process.stderr.write(
+        `${pc.yellow('Warning:')} Adversarial invariant verification was skipped: ${
+          verifyResult.adversarial.skippedReason ?? 'no API key configured'
+        }\n`
+      );
+    }
     receipt = verifyResult.receipt;
   } else {
     const startedAt = Date.now();
     const cheatFindings = scanDiffForCheating(parsedDiff.hunks, {
       newFiles: source.fileContents,
     });
+    let adversarialFindings: ReviewBundle['receipt']['adversarialFindings'] = [];
+    if (options.adversarial) {
+      const adv = await runAdversarialVerifier({
+        specRaw: source.specRaw,
+        diffText: source.diffText,
+        ciLogs:
+          cheatFindings.length > 0
+            ? `Static AST anti-cheat detected ${cheatFindings.length} finding(s).`
+            : 'Static AST anti-cheat: 0 findings (--no-verify mode).',
+      });
+      if (!adv.executed) {
+        process.stderr.write(
+          `${pc.yellow('Warning:')} Adversarial invariant verification was skipped: ${
+            adv.skippedReason ?? 'no API key configured'
+          }\n`
+        );
+      }
+      adversarialFindings = adv.findings;
+    }
     const previewSlices = buildIntentSlices({
       parsedDiff,
       specClauses,
       cheatFindings,
+      adversarialFindings,
       fileContents: source.fileContents,
     });
     receipt = buildStaticPrReceipt({
@@ -171,6 +225,7 @@ export async function resolveReviewBundle(
       unmappedSlices: previewSlices.filter((s) => s.status === 'unmapped_scope').length,
       testsTouched: parsedDiff.files.filter((f) => f.isTestFile).length,
       cheatFindings,
+      adversarialFindings,
       durationMs: Math.max(1, Date.now() - startedAt),
     });
   }

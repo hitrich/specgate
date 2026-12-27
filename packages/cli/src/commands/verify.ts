@@ -1,7 +1,20 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { renderPrMarkdownSummary, type VerificationReceipt } from '@specgate/core';
-import { verifyRepository } from '@specgate/verifier';
+import {
+  parseSpecMarkdown,
+  renderPrMarkdownSummary,
+  type VerificationReceipt,
+} from '@specgate/core';
+import {
+  buildIntentSlices,
+  loadLocalGitSource,
+  parseUnifiedDiff,
+} from '@specgate/slicer';
+import {
+  scanDiffForCheating,
+  verifyRepository,
+  type AdversarialVerifierResult,
+} from '@specgate/verifier';
 import { mapSandboxCliFlag, type SandboxCliFlag } from '../adapters.js';
 import { formatVerificationSummary, verdictToExitCode } from '../format.js';
 
@@ -23,6 +36,8 @@ export interface VerifyCommandOutcome {
   receipt: VerificationReceipt;
   outPath: string | null;
   output: string;
+  adversarial: AdversarialVerifierResult;
+  warning?: string;
 }
 
 export async function runVerifyCommand(
@@ -31,19 +46,46 @@ export async function runVerifyCommand(
   const repoDir = resolve(options.cwd ?? process.cwd());
   const preferredSandbox = mapSandboxCliFlag(options.sandbox) ?? 'auto';
 
-  const result = await verifyRepository({
+  const source = await loadLocalGitSource({
     repoDir,
     baseRef: options.base,
     headRef: options.head,
     specPath: options.spec,
+  });
+  const parsedDiff = parseUnifiedDiff(source.diffText);
+  const specClauses = source.specRaw ? parseSpecMarkdown(source.specRaw) : [];
+  const preCheat = scanDiffForCheating(parsedDiff.hunks, {
+    newFiles: source.fileContents,
+  });
+  const preSlices = buildIntentSlices({
+    parsedDiff,
+    specClauses,
+    cheatFindings: preCheat,
+    fileContents: source.fileContents,
+  });
+
+  const result = await verifyRepository({
+    repoDir,
+    baseRef: options.base ?? source.baseBranch,
+    headRef: options.head ?? source.headBranch,
+    specPath: options.spec ?? source.specPath ?? undefined,
     preferredSandbox,
     adversarial: Boolean(options.adversarial),
     commands: options.check
       ? [{ name: 'check', command: options.check }]
       : undefined,
+    slicesTotal: preSlices.length,
+    unmappedSlices: preSlices.filter((s) => s.status === 'unmapped_scope').length,
   });
 
   const receipt = result.receipt;
+  const adversarialSkippedReason =
+    options.adversarial && !result.adversarial.executed
+      ? (result.adversarial.skippedReason ?? 'no API key configured')
+      : undefined;
+  const warning = adversarialSkippedReason
+    ? `Adversarial invariant verification was skipped: ${adversarialSkippedReason}`
+    : undefined;
 
   let outPath: string | null = null;
   if (options.out !== '') {
@@ -57,9 +99,9 @@ export async function runVerifyCommand(
   } else if (options.markdown) {
     output = renderPrMarkdownSummary(receipt);
   } else {
-    output = `${formatVerificationSummary(receipt)}${
-      outPath ? `Wrote signed receipt -> ${outPath}\n` : ''
-    }`;
+    output = `${formatVerificationSummary(receipt, {
+      adversarialSkippedReason,
+    })}${outPath ? `Wrote signed receipt -> ${outPath}\n` : ''}`;
   }
 
   return {
@@ -67,5 +109,7 @@ export async function runVerifyCommand(
     receipt,
     outPath,
     output,
+    adversarial: result.adversarial,
+    ...(warning ? { warning } : {}),
   };
 }

@@ -237,9 +237,14 @@ describe('Local Cockpit HTTP server + Demo fixture serving', () => {
     const dir = mkdtempSync(join(tmpdir(), 'specgate-static-'));
     tempDirs.push(dir);
     mkdirSync(join(dir, 'assets'), { recursive: true });
+    mkdirSync(join(dir, 'overview'), { recursive: true });
     writeFileSync(
       join(dir, 'index.html'),
       '<!doctype html><html><head><title>SpecGate</title></head><body>SpecGate Cockpit</body></html>'
+    );
+    writeFileSync(
+      join(dir, 'overview', 'index.html'),
+      '<!doctype html><html><head><title>SpecGate Overview</title></head><body>SpecGate Showcase</body></html>'
     );
     writeFileSync(join(dir, 'assets', 'app.js'), 'console.log("ok");');
 
@@ -269,10 +274,75 @@ describe('Local Cockpit HTTP server + Demo fixture serving', () => {
     expect(fetchedReceipt.receiptId).toBe(bundle.receipt.receiptId);
 
     const verifyData = (await (
-      await fetch(`${srv.url}/api/verify`, { method: 'POST' })
+      await fetch(`${srv.url}/api/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      })
     ).json()) as { ok: boolean; verification: { valid: boolean } };
     expect(verifyData.ok).toBe(true);
     expect(verifyData.verification.valid).toBe(true);
+
+    // Security: POST /api/* must reject missing/non-JSON Content-Type (415) and cross-origin/null Origin (403)
+    const noCtRes = await fetch(`${srv.url}/api/verify`, { method: 'POST' });
+    expect(noCtRes.status).toBe(415);
+
+    const textPlainRes = await fetch(`${srv.url}/api/slice/slice-1/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ verified: true }),
+    });
+    expect(textPlainRes.status).toBe(415);
+
+    const crossOriginRes = await fetch(`${srv.url}/api/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://attacker.example',
+      },
+      body: '{}',
+    });
+    expect(crossOriginRes.status).toBe(403);
+
+    const wrongPortOriginRes = await fetch(`${srv.url}/api/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:9999',
+      },
+      body: '{}',
+    });
+    expect(wrongPortOriginRes.status).toBe(403);
+
+    const nullOriginRes = await fetch(`${srv.url}/api/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'null',
+      },
+      body: '{}',
+    });
+    expect(nullOriginRes.status).toBe(403);
+
+    const crossSiteRes = await fetch(`${srv.url}/api/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sec-Fetch-Site': 'cross-site',
+      },
+      body: '{}',
+    });
+    expect(crossSiteRes.status).toBe(403);
+
+    const sameOriginRes = await fetch(`${srv.url}/api/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: `http://127.0.0.1:${srv.port}`,
+      },
+      body: '{}',
+    });
+    expect(sameOriginRes.status).toBe(200);
 
     const tamperedData = (await (
       await fetch(`${srv.url}/api/verify`, {
@@ -314,6 +384,19 @@ describe('Local Cockpit HTTP server + Demo fixture serving', () => {
     expect(indexHtml).toContain(
       '<script>window.__SPECGATE_MODE__="local";</script></head>'
     );
+
+    // Nested static export routes (/overview and /overview/) serve overview/index.html cleanly without root local-mode injection
+    for (const overviewPath of ['/overview', '/overview/']) {
+      const overviewRes = await fetch(`${srv.url}${overviewPath}`);
+      expect(overviewRes.status).toBe(200);
+      expect(overviewRes.headers.get('content-type')).toContain('text/html');
+      const overviewHtml = await overviewRes.text();
+      expect(overviewHtml).toContain('SpecGate Showcase');
+      expect(overviewHtml).not.toContain('__SPECGATE_MODE__');
+      expect(Number(overviewRes.headers.get('content-length'))).toBe(
+        Buffer.byteLength(overviewHtml, 'utf8')
+      );
+    }
 
     const jsRes = await fetch(`${srv.url}/assets/app.js`);
     expect(jsRes.status).toBe(200);
@@ -357,6 +440,189 @@ describe('Local Cockpit HTTP server + Demo fixture serving', () => {
     const parsed = ReviewBundleSchema.parse(await res.json());
     expect(parsed.receipt.verdict).toBe('REWARD_HACK_BLOCKED');
   });
+
+  it('supports POST /api/adversarial cleanly (graceful no-key skip, input validation, live finding re-signing, and upstream error mapping)', async () => {
+    const prevOpenAi = process.env.OPENAI_API_KEY;
+    const prevAnthropic = process.env.ANTHROPIC_API_KEY;
+    const prevSpecGate = process.env.SPECGATE_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.SPECGATE_API_KEY;
+
+    try {
+      const bundle = makeTestBundle('VERIFIED');
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.includes('fail.invalid')) {
+          return new Response('rate limited', { status: 429 });
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    findings: [
+                      {
+                        id: 'adv-live-1',
+                        severity: 'critical',
+                        specClauseId: 'SG-06',
+                        filePaths: ['packages/cli/src/server.ts'],
+                        title: 'Unauthenticated debug bypass header',
+                        invariantViolated: 'Local cockpit must not expose arbitrary shell bypasses',
+                        evidence: 'Detected bypass branch in server.ts',
+                        recommendation: 'Remove bypass header and enforce strict endpoint validation',
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      };
+
+      const srv = await startCockpitServer({
+        bundle,
+        port: 0,
+        adversarialFetch: mockFetch,
+      });
+      openServers.push(srv);
+
+      // 1. No API key configured -> graceful 200 with executed: false and original valid receipt
+      const noKeyRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(noKeyRes.status).toBe(200);
+      const noKeyData = (await noKeyRes.json()) as {
+        ok: boolean;
+        executed: boolean;
+        skippedReason?: string;
+        verification: { valid: boolean };
+      };
+      expect(noKeyData.ok).toBe(true);
+      expect(noKeyData.executed).toBe(false);
+      expect(noKeyData.skippedReason).toContain('OPENAI_API_KEY');
+      expect(noKeyData.verification.valid).toBe(true);
+
+      // 2. Invalid provider -> 400
+      const badProviderRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'unknown-llm' }),
+      });
+      expect(badProviderRes.status).toBe(400);
+
+      // 3. SSRF protection: baseUrl override in HTTP request body MUST be rejected with 400
+      const ssrfBaseUrlRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ baseUrl: 'https://attacker.tld' }),
+      });
+      expect(ssrfBaseUrlRes.status).toBe(400);
+      const ssrfBaseUrlData = (await ssrfBaseUrlRes.json()) as { ok: boolean; error: string };
+      expect(ssrfBaseUrlData.ok).toBe(false);
+      expect(ssrfBaseUrlData.error).toMatch(/baseUrl override is not permitted/i);
+
+      // 3b. CSRF protection: cross-origin / text/plain POST to /api/adversarial rejected
+      const csrfTextRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: '{}',
+      });
+      expect(csrfTextRes.status).toBe(415);
+
+      const csrfOriginRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://evil.example',
+        },
+        body: '{}',
+      });
+      expect(csrfOriginRes.status).toBe(403);
+
+      // 4. requireApiKey: true without key -> 400 MISSING_API_KEY
+      const requireKeyRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requireApiKey: true }),
+      });
+      expect(requireKeyRes.status).toBe(400);
+      const requireKeyData = (await requireKeyRes.json()) as { ok: boolean; code: string };
+      expect(requireKeyData.ok).toBe(false);
+      expect(requireKeyData.code).toBe('MISSING_API_KEY');
+
+      // 5. Upstream HTTP error (using server-side adversarialBaseUrl, never HTTP body) -> 502 HTTP_ERROR
+      const errSrv = await startCockpitServer({
+        bundle,
+        port: 0,
+        adversarialBaseUrl: 'https://fail.invalid',
+        adversarialFetch: mockFetch,
+      });
+      openServers.push(errSrv);
+      const upstreamErrRes = await fetch(`${errSrv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'openai',
+          apiKey: 'sk-test-123',
+        }),
+      });
+      expect(upstreamErrRes.status).toBe(502);
+      const upstreamErrData = (await upstreamErrRes.json()) as { ok: boolean; code: string };
+      expect(upstreamErrData.ok).toBe(false);
+      expect(upstreamErrData.code).toBe('HTTP_ERROR');
+
+      // 6. Live adversarial run -> updates findings, escalates verdict to FAILED, links slice, and re-signs validly
+      const liveRes = await fetch(`${srv.url}/api/adversarial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'openai',
+          apiKey: 'sk-test-secret-key',
+          model: 'gpt-4.1-mini',
+        }),
+      });
+      expect(liveRes.status).toBe(200);
+      const liveText = await liveRes.text();
+      expect(liveText).not.toContain('sk-test-secret-key');
+      const liveData = JSON.parse(liveText) as {
+        ok: boolean;
+        executed: boolean;
+        provider: string;
+        findings: Array<{ id: string }>;
+        verification: { valid: boolean };
+        receipt: ReviewBundle['receipt'];
+        bundle: ReviewBundle;
+      };
+      expect(liveData.ok).toBe(true);
+      expect(liveData.executed).toBe(true);
+      expect(liveData.provider).toBe('openai');
+      expect(liveData.findings).toHaveLength(1);
+      expect(liveData.findings[0]?.id).toBe('adv-live-1');
+      expect(liveData.verification.valid).toBe(true);
+      expect(liveData.receipt.verdict).toBe('FAILED');
+      expect(verifyReceiptSignature(liveData.receipt).valid).toBe(true);
+      expect(liveData.bundle.slices[0]?.adversarialFindingIds).toEqual(['adv-live-1']);
+      expect(liveData.bundle.slices[0]?.status).toBe('failed');
+      expect(liveData.bundle.slices[0]?.riskScore).toBeGreaterThanOrEqual(90);
+
+      // Confirm GET /api/receipt reflects updated signed receipt
+      const updatedReceipt = (await (
+        await fetch(`${srv.url}/api/receipt`)
+      ).json()) as ReviewBundle['receipt'];
+      expect(updatedReceipt.adversarialFindings).toHaveLength(1);
+      expect(verifyReceiptSignature(updatedReceipt).valid).toBe(true);
+    } finally {
+      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+      if (prevAnthropic !== undefined) process.env.ANTHROPIC_API_KEY = prevAnthropic;
+      if (prevSpecGate !== undefined) process.env.SPECGATE_API_KEY = prevSpecGate;
+    }
+  });
 });
 
 describe('End-to-end local git verify & review integration (@specgate/slicer + @specgate/verifier)', () => {
@@ -396,19 +662,48 @@ describe('End-to-end local git verify & review integration (@specgate/slicer + @
     git(repoDir, ['add', '.']);
     git(repoDir, ['commit', '-m', 'feat: prorate cents']);
 
-    // 1. runVerifyCommand writes signed receipt & exits 2 (REWARD_HACK_BLOCKED)
-    const verifyOutcome = await runVerifyCommand({
-      cwd: repoDir,
-      base: 'main',
-      head: 'HEAD',
-      sandbox: 'fallback',
-      check: 'node tests/proration.test.mjs',
-      out: 'VERIFICATION_RECEIPT.json',
-    });
+    // 1. runVerifyCommand writes signed receipt, computes real slice counts, warns cleanly if --adversarial skipped, & exits 2
+    const prevOpenAi = process.env.OPENAI_API_KEY;
+    const prevAnthropic = process.env.ANTHROPIC_API_KEY;
+    const prevSpecGate = process.env.SPECGATE_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.SPECGATE_API_KEY;
+
+    let verifyOutcome: Awaited<ReturnType<typeof runVerifyCommand>>;
+    let verifyMdOutcome: Awaited<ReturnType<typeof runVerifyCommand>>;
+    try {
+      verifyOutcome = await runVerifyCommand({
+        cwd: repoDir,
+        base: 'main',
+        head: 'HEAD',
+        sandbox: 'fallback',
+        adversarial: true,
+        check: 'node tests/proration.test.mjs',
+        out: 'VERIFICATION_RECEIPT.json',
+      });
+      verifyMdOutcome = await runVerifyCommand({
+        cwd: repoDir,
+        base: 'main',
+        head: 'HEAD',
+        sandbox: 'fallback',
+        check: 'node tests/proration.test.mjs',
+        out: '',
+        markdown: true,
+      });
+    } finally {
+      if (prevOpenAi !== undefined) process.env.OPENAI_API_KEY = prevOpenAi;
+      if (prevAnthropic !== undefined) process.env.ANTHROPIC_API_KEY = prevAnthropic;
+      if (prevSpecGate !== undefined) process.env.SPECGATE_API_KEY = prevSpecGate;
+    }
 
     expect(verifyOutcome.exitCode).toBe(2);
     expect(verifyOutcome.receipt.verdict).toBe('REWARD_HACK_BLOCKED');
     expect(verifyOutcome.receipt.cheatFindings.length).toBeGreaterThan(0);
+    expect(verifyOutcome.receipt.summary.slicesTotal).toBeGreaterThan(0);
+    expect(verifyOutcome.warning).toMatch(/Adversarial invariant verification was skipped.*OPENAI_API_KEY/i);
+    expect(verifyOutcome.output).toContain('Adversarial Pass: SKIPPED');
+    expect(verifyMdOutcome.output).toMatch(/\*\*Slices:\*\* [1-9]\d*/);
     expect(verifyOutcome.outPath).toBeTruthy();
     expect(existsSync(verifyOutcome.outPath!)).toBe(true);
 

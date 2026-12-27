@@ -11,6 +11,7 @@ import {
 } from '@specgate/core';
 import {
   AdversarialVerifierError,
+  autoDetectCheckCommands,
   buildBwrapArgs,
   buildDockerArgs,
   createIsolatedWorktree,
@@ -112,6 +113,60 @@ describe('Sandbox command builders', () => {
     expect(args).toContain('-e');
     expect(args).toContain('CI=1');
     expect(args.slice(-4)).toEqual(['node:22-slim', 'sh', '-c', 'node tests/billing.test.mjs']);
+  });
+
+  it('auto-detects package manager and workspace build-and-test commands cleanly', async () => {
+    // 1. pnpm workspace monorepo with build + test scripts
+    const pnpmWsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'specgate-pm-pnpm-'));
+    tempDirsToClean.push(pnpmWsDir);
+    await fs.writeFile(path.join(pnpmWsDir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n', 'utf8');
+    await fs.writeFile(path.join(pnpmWsDir, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n', 'utf8');
+    await fs.writeFile(
+      path.join(pnpmWsDir, 'package.json'),
+      JSON.stringify({ scripts: { build: 'pnpm -r build', test: 'pnpm -r test' } }),
+      'utf8'
+    );
+    expect(await autoDetectCheckCommands(pnpmWsDir)).toEqual([
+      { name: 'build-and-test', command: 'pnpm build && pnpm test' },
+    ]);
+
+    // 2. yarn workspace with scripts.verify prioritized
+    const yarnDir = await fs.mkdtemp(path.join(os.tmpdir(), 'specgate-pm-yarn-'));
+    tempDirsToClean.push(yarnDir);
+    await fs.writeFile(path.join(yarnDir, 'yarn.lock'), '# yarn lockfile v1\n', 'utf8');
+    await fs.writeFile(
+      path.join(yarnDir, 'package.json'),
+      JSON.stringify({ scripts: { verify: 'yarn lint && yarn test', test: 'vitest' } }),
+      'utf8'
+    );
+    expect(await autoDetectCheckCommands(yarnDir)).toEqual([
+      { name: 'verify', command: 'yarn run verify' },
+    ]);
+
+    // 3. bun single package
+    const bunDir = await fs.mkdtemp(path.join(os.tmpdir(), 'specgate-pm-bun-'));
+    tempDirsToClean.push(bunDir);
+    await fs.writeFile(path.join(bunDir, 'bun.lock'), '', 'utf8');
+    await fs.writeFile(
+      path.join(bunDir, 'package.json'),
+      JSON.stringify({ scripts: { test: 'vitest run' } }),
+      'utf8'
+    );
+    expect(await autoDetectCheckCommands(bunDir)).toEqual([
+      { name: 'test', command: 'bun run test' },
+    ]);
+
+    // 4. npm workspace monorepo
+    const npmWsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'specgate-pm-npm-'));
+    tempDirsToClean.push(npmWsDir);
+    await fs.writeFile(
+      path.join(npmWsDir, 'package.json'),
+      JSON.stringify({ workspaces: ['packages/*'], scripts: { build: 'tsc', test: 'vitest' } }),
+      'utf8'
+    );
+    expect(await autoDetectCheckCommands(npmWsDir)).toEqual([
+      { name: 'build-and-test', command: 'npm run build && npm test' },
+    ]);
   });
 });
 

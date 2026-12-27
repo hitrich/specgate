@@ -48,7 +48,14 @@ function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
-export function formatVerificationSummary(receipt: VerificationReceipt): string {
+export interface FormatVerificationSummaryOptions {
+  adversarialSkippedReason?: string;
+}
+
+export function formatVerificationSummary(
+  receipt: VerificationReceipt,
+  options?: FormatVerificationSummaryOptions
+): string {
   const lines: string[] = [];
   lines.push('');
   lines.push(`${pc.bold('SpecGate Verification')}  ${formatVerdictPill(receipt.verdict)}`);
@@ -58,7 +65,7 @@ export function formatVerificationSummary(receipt: VerificationReceipt): string 
     )
   );
   lines.push(
-    `Delta: ${receipt.summary.filesChanged} files (${pc.green(`+${receipt.summary.additions}`)} / ${pc.red(`-${receipt.summary.deletions}`)}) · Tests touched: ${receipt.summary.testsTouched} · Anti-cheat findings: ${
+    `Delta: ${receipt.summary.filesChanged} files (${pc.green(`+${receipt.summary.additions}`)} / ${pc.red(`-${receipt.summary.deletions}`)}) · Slices: ${receipt.summary.slicesTotal} (${receipt.summary.unmappedSlices} unmapped) · Tests touched: ${receipt.summary.testsTouched} · Anti-cheat findings: ${
       receipt.summary.cheatCount > 0
         ? pc.red(String(receipt.summary.cheatCount))
         : pc.green('0')
@@ -69,6 +76,11 @@ export function formatVerificationSummary(receipt: VerificationReceipt): string 
       receipt.sandbox.isolationVerified ? pc.green('OS RO verified') : pc.yellow('unverified')
     }) · ${pc.dim(receipt.sandbox.osProof)}`
   );
+  if (options?.adversarialSkippedReason) {
+    lines.push(
+      `${pc.bold(pc.yellow('Adversarial Pass: SKIPPED'))} — ${pc.yellow(options.adversarialSkippedReason)}`
+    );
+  }
 
   if (receipt.checks.length > 0) {
     lines.push('');

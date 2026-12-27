@@ -154,23 +154,79 @@ async function readFileAtRef(repoRoot: string, ref: string, relPath: string): Pr
   }
 }
 
-async function autoDetectCheckCommands(worktreeDir: string): Promise<VerifyCheckCommand[]> {
+async function fileExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function detectJsPackageManager(
+  worktreeDir: string,
+  packageManagerField?: string
+): Promise<'pnpm' | 'yarn' | 'bun' | 'npm'> {
+  if (await fileExists(path.join(worktreeDir, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (await fileExists(path.join(worktreeDir, 'yarn.lock'))) return 'yarn';
+  if (
+    (await fileExists(path.join(worktreeDir, 'bun.lock'))) ||
+    (await fileExists(path.join(worktreeDir, 'bun.lockb')))
+  ) {
+    return 'bun';
+  }
+  if (
+    (await fileExists(path.join(worktreeDir, 'package-lock.json'))) ||
+    (await fileExists(path.join(worktreeDir, 'npm-shrinkwrap.json')))
+  ) {
+    return 'npm';
+  }
+
+  const normalizedPm = packageManagerField?.trim().toLowerCase() ?? '';
+  if (normalizedPm.startsWith('pnpm@') || normalizedPm === 'pnpm') return 'pnpm';
+  if (normalizedPm.startsWith('yarn@') || normalizedPm === 'yarn') return 'yarn';
+  if (normalizedPm.startsWith('bun@') || normalizedPm === 'bun') return 'bun';
+  return 'npm';
+}
+
+function formatPmScriptCommand(pm: 'pnpm' | 'yarn' | 'bun' | 'npm', script: string): string {
+  if (pm === 'pnpm') return script === 'test' || script === 'build' ? `pnpm ${script}` : `pnpm run ${script}`;
+  if (pm === 'yarn') return script === 'test' || script === 'build' ? `yarn ${script}` : `yarn run ${script}`;
+  if (pm === 'bun') return `bun run ${script}`;
+  return script === 'test' ? 'npm test' : `npm run ${script}`;
+}
+
+export async function autoDetectCheckCommands(worktreeDir: string): Promise<VerifyCheckCommand[]> {
   try {
     const pkgRaw = await fs.readFile(path.join(worktreeDir, 'package.json'), 'utf8');
-    const pkg = JSON.parse(pkgRaw) as { scripts?: Record<string, string> };
+    const pkg = JSON.parse(pkgRaw) as {
+      packageManager?: string;
+      workspaces?: unknown;
+      scripts?: Record<string, string>;
+    };
+    const pm = await detectJsPackageManager(worktreeDir, pkg.packageManager);
+
+    if (pkg.scripts?.verify && !pkg.scripts.verify.includes('no test specified')) {
+      return [{ name: 'verify', command: formatPmScriptCommand(pm, 'verify') }];
+    }
+
     if (pkg.scripts?.test && !pkg.scripts.test.includes('no test specified')) {
-      return [{ name: 'test', command: 'npm test' }];
+      const hasPnpmWorkspace = await fileExists(path.join(worktreeDir, 'pnpm-workspace.yaml'));
+      const isWorkspace = hasPnpmWorkspace || Boolean(pkg.workspaces);
+      const testCmd = formatPmScriptCommand(pm, 'test');
+      if (isWorkspace && pkg.scripts.build) {
+        const buildCmd = formatPmScriptCommand(pm, 'build');
+        return [{ name: 'build-and-test', command: `${buildCmd} && ${testCmd}` }];
+      }
+      return [{ name: 'test', command: testCmd }];
     }
   } catch {
     // Not a Node project or no package.json
   }
 
   for (const pyMarker of ['pyproject.toml', 'pytest.ini', 'setup.py']) {
-    try {
-      await fs.access(path.join(worktreeDir, pyMarker));
+    if (await fileExists(path.join(worktreeDir, pyMarker))) {
       return [{ name: 'pytest', command: 'pytest -q' }];
-    } catch {
-      // continue
     }
   }
 

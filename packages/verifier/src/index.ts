@@ -31,6 +31,7 @@ export {
 } from './adversarial.js';
 
 export {
+  autoDetectCheckCommands,
   verifyRepository,
   type VerifyCheckCommand,
   type VerifyRepositoryOptions,

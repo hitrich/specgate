@@ -131,6 +131,9 @@ export function createProgram(): Command {
         markdown: opts.markdown,
         json: opts.json,
       });
+      if (outcome.warning) {
+        process.stderr.write(`${pc.yellow('Warning:')} ${outcome.warning}\n`);
+      }
       process.stdout.write(outcome.output.endsWith('\n') ? outcome.output : `${outcome.output}\n`);
       process.exitCode = outcome.exitCode;
     });
