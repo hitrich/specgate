@@ -60,7 +60,9 @@ jobs:
         env:
           SPECGATE_RUN_LIVE_SANDBOX_TESTS: "1"
           SPECGATE_DOCKER_IMAGE: "node:22-alpine"
-        run: pnpm --filter @specgate/verifier test
+        run: |
+          docker pull node:22-alpine
+          pnpm --filter @specgate/verifier test -- --testTimeout=30000
 
       - name: Verify signed demo bundle receipts offline via CLI
         run: |
