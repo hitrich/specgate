@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { Command } from 'cmdk';
 import {
   AlertOctagon,
+  ArrowUpRight,
   Check,
   Code2,
   Copy,
@@ -24,6 +25,7 @@ interface CommandPaletteProps {
   activeSliceId: string;
   onClose: () => void;
   onSelectSlice: (sliceId: string) => void;
+  onSelectSymbol: (sliceId: string, symbol: string) => void;
   onSelectFile: (filePath: string) => void;
   onToggleViewMode: () => void;
   onToggleVerified: () => void;
@@ -38,6 +40,7 @@ export function CommandPalette({
   activeSliceId,
   onClose,
   onSelectSlice,
+  onSelectSymbol,
   onSelectFile,
   onToggleViewMode,
   onToggleVerified,
@@ -63,7 +66,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/65 flex items-start justify-center pt-[12vh] px-4"
+      className="fixed inset-0 z-50 bg-black/65 flex items-start justify-center pt-[10vh] px-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -74,17 +77,17 @@ export function CommandPalette({
         onClick={(e) => e.stopPropagation()}
       >
         <Command label="SpecGate Command Palette" loop>
-          <div className="flex items-center gap-2.5 px-3.5 h-[44px] border-b border-white/[0.08]">
-            <Search className="w-4 h-4 text-[#71717A] shrink-0" />
+          <div className="flex items-center gap-2.5 px-4 h-[46px] border-b border-white/[0.07]">
+            <Search className="w-4 h-4 text-[#8E8E98] shrink-0" />
             <Command.Input
               autoFocus
               placeholder="Jump to intent slice, file, AST symbol, or action…"
-              className="w-full bg-transparent text-[13px] text-[#FAFAFA] placeholder:text-[#71717A] outline-none"
+              className="w-full bg-transparent text-[13.5px] text-[#FAFAFA] placeholder:text-[#8E8E98] outline-none"
             />
             <kbd className="sg-kbd">Esc</kbd>
           </div>
 
-          <Command.List className="max-h-[380px] overflow-y-auto sg-scroll py-1.5">
+          <Command.List className="max-h-[380px] overflow-y-auto sg-scroll py-2">
             <Command.Empty>No matching slices, symbols, files, or actions.</Command.Empty>
 
             <Command.Group heading="Actions">
@@ -149,7 +152,7 @@ export function CommandPalette({
                   <AlertOctagon className="w-3.5 h-3.5 text-red-400" />
                   <span>Simulate 1-Bit Tamper on Receipt (Live WebCrypto Test)</span>
                 </span>
-                <span className="font-mono text-[10px] text-red-400">TAMPER</span>
+                <span className="font-mono text-[10.5px] text-red-300">Tamper</span>
               </Command.Item>
 
               <Command.Item
@@ -165,6 +168,20 @@ export function CommandPalette({
                 </span>
                 <kbd className="sg-kbd">c</kbd>
               </Command.Item>
+
+              <Command.Item
+                value="open specgate product overview benchmark architecture"
+                onSelect={() => {
+                  onClose();
+                  window.location.href = '/overview/';
+                }}
+              >
+                <span className="flex items-center gap-2">
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Open SpecGate Overview & Benchmark</span>
+                </span>
+                <span className="font-mono text-[10.5px] text-[#8E8E98]">/overview</span>
+              </Command.Item>
             </Command.Group>
 
             <Command.Group heading="Intent Slices">
@@ -177,7 +194,7 @@ export function CommandPalette({
                     ? 'bg-amber-500'
                     : statusMeta.tone === 'emerald'
                     ? 'bg-emerald-500'
-                    : 'bg-[#71717A]';
+                    : 'bg-[#8E8E98]';
 
                 return (
                   <Command.Item
@@ -190,15 +207,15 @@ export function CommandPalette({
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
-                      <span className="font-mono text-[10.5px] text-[#71717A] tabular-nums">
-                        {String(idx + 1).padStart(2, '0')}
+                      <span className="font-mono text-[11px] text-[#8E8E98] tabular-nums">
+                        {idx + 1}
                       </span>
                       <span className="truncate">
                         {slice.title}
                         {slice.id === activeSliceId ? ' (active)' : ''}
                       </span>
                     </span>
-                    <span className="font-mono text-[10.5px] tabular-nums text-[#71717A] shrink-0">
+                    <span className="font-mono text-[11px] tabular-nums text-[#8E8E98] shrink-0">
                       +{slice.additions} −{slice.deletions}
                     </span>
                   </Command.Item>
@@ -213,15 +230,15 @@ export function CommandPalette({
                     key={`${entry.sliceId}:${entry.symbol}`}
                     value={`symbol ${entry.symbol} ${entry.sliceTitle}`}
                     onSelect={() => {
-                      onSelectSlice(entry.sliceId);
+                      onSelectSymbol(entry.sliceId, entry.symbol);
                       onClose();
                     }}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <Code2 className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                      <Code2 className="w-3.5 h-3.5 text-[#8E8E98] shrink-0" />
                       <span className="font-mono text-[12px] truncate">{entry.symbol}</span>
                     </span>
-                    <span className="text-[11px] text-[#71717A] truncate max-w-[200px]">
+                    <span className="text-[11.5px] text-[#8E8E98] truncate max-w-[200px]">
                       {entry.sliceTitle}
                     </span>
                   </Command.Item>
@@ -240,10 +257,10 @@ export function CommandPalette({
                   }}
                 >
                   <span className="flex items-center gap-2 min-w-0">
-                    <FileCode2 className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
-                    <span className="font-mono text-[11.5px] truncate">{file.filePath}</span>
+                    <FileCode2 className="w-3.5 h-3.5 text-[#8E8E98] shrink-0" />
+                    <span className="font-mono text-[12px] truncate">{file.filePath}</span>
                   </span>
-                  <span className="font-mono text-[10.5px] tabular-nums text-[#71717A] shrink-0">
+                  <span className="font-mono text-[11px] tabular-nums text-[#8E8E98] shrink-0">
                     +{file.additions} −{file.deletions}
                   </span>
                 </Command.Item>

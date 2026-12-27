@@ -2,6 +2,13 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  Code2,
+  Layers,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
+import {
   ReviewBundleSchema,
   renderPrMarkdownSummary,
   verifyReceiptSignatureWebCrypto,
@@ -10,7 +17,10 @@ import {
 } from '@specgate/core/browser';
 import { TopBar, type CockpitViewMode } from '@/components/TopBar';
 import { LeftRail } from '@/components/LeftRail';
-import { CenterWorkbench } from '@/components/CenterWorkbench';
+import {
+  CenterWorkbench,
+  type WorkbenchJumpRequest,
+} from '@/components/CenterWorkbench';
 import { RightRail } from '@/components/RightRail';
 import { ReceiptModal } from '@/components/ReceiptModal';
 import { CommandPalette } from '@/components/CommandPalette';
@@ -19,6 +29,7 @@ import { FALLBACK_REVIEW_BUNDLE } from '@/lib/fallback-bundle';
 import { copyToClipboard } from '@/lib/utils';
 
 type DataSource = 'live-api' | 'static-demo' | 'fallback';
+type MobileTab = 'slices' | 'diff' | 'evidence';
 
 function pickInitialSliceId(bundle: ReviewBundle): string {
   const ordered = [...bundle.slices].sort((a, b) => a.order - b.order);
@@ -31,55 +42,64 @@ function pickInitialSliceId(bundle: ReviewBundle): string {
 
 function CockpitSkeleton() {
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#09090B] text-[#EDEDEF] overflow-hidden">
+    <div
+      data-ui="specgate-cockpit"
+      className="h-[100dvh] w-full flex flex-col bg-[#09090B] text-[#F4F4F5] overflow-hidden"
+    >
       {/* Exact 48px reserved TopBar */}
-      <div className="h-[48px] shrink-0 bg-[#0F0F12] border-b border-white/[0.08] px-3.5 flex items-center justify-between gap-4">
+      <div className="h-[48px] shrink-0 bg-[#0F0F13] border-b border-white/[0.06] px-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-[100px] h-4 rounded bg-white/[0.06]" />
-          <div className="w-[240px] h-4 rounded bg-white/[0.04]" />
+          <div className="hidden sm:block w-[220px] h-4 rounded bg-white/[0.04]" />
         </div>
-        <div className="w-[290px] h-[30px] rounded-[8px] bg-white/[0.04]" />
-        <div className="flex items-center gap-2">
-          <div className="w-[150px] h-[30px] rounded-[7px] bg-white/[0.05]" />
-          <div className="w-[120px] h-[30px] rounded-[7px] bg-white/[0.04]" />
+        <div className="w-[240px] sm:w-[290px] h-[30px] rounded-[7px] bg-white/[0.04]" />
+        <div className="hidden sm:flex items-center gap-2">
+          <div className="w-[140px] h-[30px] rounded-[6px] bg-white/[0.05]" />
+          <div className="w-[110px] h-[30px] rounded-[6px] bg-white/[0.04]" />
         </div>
       </div>
 
-      {/* Exact 3-column reserved shell (CLS = 0.000) */}
-      <div className="flex-1 min-h-0 grid grid-cols-[280px_minmax(0,1fr)_340px]">
-        <div className="bg-[#0F0F12] border-r border-white/[0.08] p-3 space-y-3">
+      {/* Exact responsive reserved shell (CLS = 0.0000 on 1440 & 1280) */}
+      <div className="flex-1 min-h-0 sg-cockpit-grid">
+        <div className="hidden md:block bg-[#0F0F13] border-r border-white/[0.06] p-3 space-y-3">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-[88px] rounded-[8px] bg-[#141418] border border-white/[0.06]" />
+            <div key={i} className="h-[88px] rounded-[8px] bg-[#15151A]" />
           ))}
         </div>
         <div className="bg-[#09090B] p-5 space-y-4">
-          <div className="h-[96px] rounded-[10px] bg-[#141418] border border-white/[0.06]" />
-          <div className="h-[340px] rounded-[10px] bg-[#141418] border border-white/[0.06]" />
+          <div className="h-[96px] rounded-[10px] bg-[#15151A]" />
+          <div className="h-[340px] rounded-[10px] bg-[#15151A]" />
         </div>
-        <div className="bg-[#0F0F12] border-l border-white/[0.08] p-3.5 space-y-4">
-          <div className="h-[52px] rounded-[8px] bg-[#141418] border border-white/[0.06]" />
-          <div className="h-[140px] rounded-[8px] bg-[#141418] border border-white/[0.06]" />
-          <div className="h-[220px] rounded-[8px] bg-[#141418] border border-white/[0.06]" />
+        <div className="sg-desktop-rail flex-col bg-[#0F0F13] sg-desktop-rail-border p-3.5 space-y-4">
+          <div className="h-[52px] rounded-[8px] bg-[#15151A]" />
+          <div className="h-[140px] rounded-[8px] bg-[#15151A]" />
+          <div className="h-[220px] rounded-[8px] bg-[#15151A]" />
         </div>
       </div>
 
-      {/* Exact 28px reserved StatusBar */}
-      <div className="h-[28px] shrink-0 bg-[#0F0F12] border-t border-white/[0.08]" />
+      {/* Exact 28px reserved StatusBar on desktop */}
+      <div className="hidden md:block h-[28px] shrink-0 bg-[#0F0F13] border-t border-white/[0.06]" />
     </div>
   );
 }
 
 export function ReviewCockpit() {
   const [bundle, setBundle] = useState<ReviewBundle | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dataSource, setDataSource] = useState<DataSource>('static-demo');
   const [viewMode, setViewMode] = useState<CockpitViewMode>('sliced');
   const [activeSliceId, setActiveSliceId] = useState<string>('');
   const [activeFlatFilePath, setActiveFlatFilePath] = useState<string>('');
   const [verifiedIds, setVerifiedIds] = useState<Set<string>>(() => new Set());
 
+  const [mobileTab, setMobileTab] = useState<MobileTab>('diff');
+  const [evidenceDrawerOpen, setEvidenceDrawerOpen] = useState(false);
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptInitialTamper, setReceiptInitialTamper] = useState(false);
+
+  const [jumpRequest, setJumpRequest] = useState<WorkbenchJumpRequest | null>(null);
 
   const [summaryCopied, setSummaryCopied] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -106,59 +126,95 @@ export function ReviewCockpit() {
     }, 2200);
   }, []);
 
-  // Load bundle: only probe `/api/bundle` when local CLI server injects `__SPECGATE_MODE__ = "local"`
-  // (or `?mode=local`), preventing spurious 404 requests in static `demo.specgate.dev` builds.
-  useEffect(() => {
-    let cancelled = false;
+  const applyLoadedBundle = useCallback((loaded: ReviewBundle, source: DataSource) => {
+    setLoadError(null);
+    setBundle(loaded);
+    setDataSource(source);
+    setActiveSliceId(pickInitialSliceId(loaded));
+    setActiveFlatFilePath(loaded.flatFiles[0]?.filePath ?? '');
+    setVerifiedIds(
+      new Set(loaded.slices.filter((s) => s.verifiedByUser).map((s) => s.id))
+    );
+  }, []);
 
-    async function loadBundle() {
+  const fetchBundle = useCallback(
+    async (opts?: { forceDemo?: boolean }) => {
+      setLoadError(null);
+
+      const searchParams =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search)
+          : null;
+
+      // Optional preview modes for QA verification of error/empty states
+      if (!opts?.forceDemo && searchParams?.get('preview') === 'error') {
+        setBundle(null);
+        setLoadError('Unable to reach local SpecGate API (/api/bundle returned 503).');
+        return;
+      }
+
       const isLocalCliMode =
+        !opts?.forceDemo &&
         typeof window !== 'undefined' &&
         ((window as unknown as { __SPECGATE_MODE__?: string }).__SPECGATE_MODE__ === 'local' ||
-          new URLSearchParams(window.location.search).get('mode') === 'local');
+          searchParams?.get('mode') === 'local');
 
       const candidates: { url: string; source: DataSource }[] = isLocalCliMode
-        ? [
-            { url: '/api/bundle', source: 'live-api' },
-            { url: '/demo-bundle.json', source: 'static-demo' },
-          ]
+        ? [{ url: '/api/bundle', source: 'live-api' }]
         : [{ url: '/demo-bundle.json', source: 'static-demo' }];
+
+      let lastErr = 'Failed to fetch review bundle.';
 
       for (const candidate of candidates) {
         try {
           const res = await fetch(candidate.url, { cache: 'no-store' });
-          if (!res.ok) continue;
+          if (!res.ok) {
+            lastErr = `${candidate.url} returned HTTP ${res.status}`;
+            continue;
+          }
           const json: unknown = await res.json();
           const parsed = ReviewBundleSchema.safeParse(json);
-          if (parsed.success && !cancelled) {
-            const loaded = parsed.data;
-            setBundle(loaded);
-            setDataSource(candidate.source);
-            setActiveSliceId(pickInitialSliceId(loaded));
-            setActiveFlatFilePath(loaded.flatFiles[0]?.filePath ?? '');
-            setVerifiedIds(
-              new Set(loaded.slices.filter((s) => s.verifiedByUser).map((s) => s.id))
-            );
+          if (parsed.success) {
+            const loaded =
+              !opts?.forceDemo && searchParams?.get('preview') === 'empty'
+                ? {
+                    ...parsed.data,
+                    slices: [],
+                    flatFiles: [],
+                    stats: {
+                      ...parsed.data.stats,
+                      filesChanged: 0,
+                      additions: 0,
+                      deletions: 0,
+                      totalHunks: 0,
+                      slicesCount: 0,
+                    },
+                  }
+                : parsed.data;
+            applyLoadedBundle(loaded, candidate.source);
             return;
+          } else {
+            lastErr = `Review bundle failed schema validation (${candidate.url}).`;
           }
-        } catch {
-          // Try next candidate
+        } catch (err) {
+          lastErr = err instanceof Error ? err.message : 'Network error loading review bundle.';
         }
       }
 
-      if (!cancelled) {
-        setBundle(FALLBACK_REVIEW_BUNDLE);
-        setDataSource('fallback');
-        setActiveSliceId(pickInitialSliceId(FALLBACK_REVIEW_BUNDLE));
-        setActiveFlatFilePath(FALLBACK_REVIEW_BUNDLE.flatFiles[0]?.filePath ?? '');
+      if (opts?.forceDemo) {
+        applyLoadedBundle(FALLBACK_REVIEW_BUNDLE, 'fallback');
+        return;
       }
-    }
 
-    loadBundle();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      setBundle(null);
+      setLoadError(lastErr);
+    },
+    [applyLoadedBundle]
+  );
+
+  useEffect(() => {
+    void fetchBundle();
+  }, [fetchBundle]);
 
   // Live WebCrypto Ed25519 verification whenever bundle changes
   useEffect(() => {
@@ -198,6 +254,14 @@ export function ReviewCockpit() {
     );
   }, [bundle, activeFlatFilePath]);
 
+  const evidenceCount = useMemo(() => {
+    if (!bundle) return 0;
+    const clauses = activeSlice ? activeSlice.specClauseIds.length : bundle.specClauses.length;
+    const adv = bundle.receipt.adversarialFindings.length;
+    const checks = bundle.receipt.checks.length;
+    return clauses + adv + checks;
+  }, [bundle, activeSlice]);
+
   // Measure actual commit latency on slice transitions
   useLayoutEffect(() => {
     if (switchStartRef.current !== null) {
@@ -211,37 +275,49 @@ export function ReviewCockpit() {
     switchStartRef.current = performance.now();
     setViewMode('sliced');
     setActiveSliceId(sliceId);
+    setMobileTab('diff');
   }, []);
 
   const selectFlatFile = useCallback((filePath: string) => {
     switchStartRef.current = performance.now();
     setActiveFlatFilePath(filePath);
+    setMobileTab('diff');
   }, []);
 
-  const handleSelectFileFromPalette = useCallback(
+  const handleJumpToFile = useCallback(
     (filePath: string) => {
       if (!bundle) return;
       switchStartRef.current = performance.now();
+      setEvidenceDrawerOpen(false);
+      setMobileTab('diff');
+
       if (viewMode === 'flat') {
         setActiveFlatFilePath(filePath);
+        setJumpRequest({ type: 'file', target: filePath, nonce: Date.now() });
         return;
       }
+
       const owningSlice = orderedSlices.find((s) => s.files.includes(filePath));
       if (owningSlice) {
         setActiveSliceId(owningSlice.id);
-        window.requestAnimationFrame(() => {
-          const el = document.getElementById(
-            `file-${filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}`
-          );
-          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
+        setJumpRequest({ type: 'file', target: filePath, nonce: Date.now() });
       } else {
         setViewMode('flat');
         setActiveFlatFilePath(filePath);
+        setJumpRequest({ type: 'file', target: filePath, nonce: Date.now() });
       }
     },
     [bundle, orderedSlices, viewMode]
   );
+
+  const handleJumpToSymbol = useCallback((sliceId: string, symbol: string) => {
+    switchStartRef.current = performance.now();
+    setViewMode('sliced');
+    setActiveSliceId(sliceId);
+    setEvidenceDrawerOpen(false);
+    setMobileTab('diff');
+    setJumpRequest({ type: 'symbol', target: symbol, nonce: Date.now() });
+  }, []);
 
   const toggleViewMode = useCallback((next?: CockpitViewMode) => {
     switchStartRef.current = performance.now();
@@ -293,15 +369,15 @@ export function ReviewCockpit() {
     setReceiptOpen(true);
   }, []);
 
-  // Global Linear-style keyboard shortcuts (zero animation, instant response)
+  // Global keyboard shortcuts (never fires inside inputs or with modifier keys)
   useEffect(() => {
     if (!bundle) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      // Cmd+K / Ctrl+K always toggles palette
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setReceiptOpen(false);
+        setEvidenceDrawerOpen(false);
         setPaletteOpen((prev) => !prev);
         return;
       }
@@ -313,18 +389,21 @@ export function ReviewCockpit() {
         } else if (receiptOpen) {
           e.preventDefault();
           setReceiptOpen(false);
+        } else if (evidenceDrawerOpen) {
+          e.preventDefault();
+          setEvidenceDrawerOpen(false);
         }
         return;
       }
 
-      // Ignore single-key shortcuts when typing in inputs or when palette/modal is open
       const target = e.target as HTMLElement | null;
       const isEditable =
         target !== null &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable);
+          target.isContentEditable ||
+          Boolean(target.closest('[contenteditable="true"], [role="textbox"]')));
 
       if (isEditable || paletteOpen || e.metaKey || e.ctrlKey || e.altKey) {
         return;
@@ -349,7 +428,7 @@ export function ReviewCockpit() {
 
       if (key === 'c') {
         e.preventDefault();
-        handleCopySummary();
+        void handleCopySummary();
         return;
       }
 
@@ -401,6 +480,7 @@ export function ReviewCockpit() {
     bundle,
     paletteOpen,
     receiptOpen,
+    evidenceDrawerOpen,
     viewMode,
     activeSliceId,
     activeSliceIndex,
@@ -413,6 +493,48 @@ export function ReviewCockpit() {
     selectFlatFile,
   ]);
 
+  if (loadError) {
+    return (
+      <div
+        data-ui="specgate-cockpit"
+        className="h-[100dvh] w-full flex items-center justify-center bg-[#09090B] text-[#F4F4F5] p-6"
+      >
+        <div className="max-w-[460px] w-full rounded-[12px] bg-[#15151A] border-l-[3px] border-l-red-500 p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 min-w-0">
+              <h1 className="text-[16px] font-semibold text-[#F4F4F5]">
+                Could not load review bundle
+              </h1>
+              <p className="text-[13px] leading-[1.5] text-[#D4D4D8] text-pretty">
+                {loadError}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => void fetchBundle()}
+              className="sg-press inline-flex items-center gap-1.5 h-[36px] px-4 rounded-[7px] bg-[#1C1C23] hover:bg-[#26262F] text-[13px] font-medium text-[#F4F4F5] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void fetchBundle({ forceDemo: true })}
+              className="sg-press inline-flex items-center gap-1.5 h-[36px] px-4 rounded-[7px] bg-emerald-500 hover:bg-emerald-400 text-[#04150F] text-[13px] font-semibold cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Load 22-File Demo PR</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!bundle) {
     return <CockpitSkeleton key="skeleton" />;
   }
@@ -420,54 +542,179 @@ export function ReviewCockpit() {
   return (
     <div
       key="cockpit"
-      className="h-screen w-screen flex flex-col bg-[#09090B] text-[#EDEDEF] overflow-hidden"
+      data-ui="specgate-cockpit"
+      className="h-[100dvh] w-full flex flex-col bg-[#09090B] text-[#F4F4F5] overflow-hidden"
     >
       <TopBar
         bundle={bundle}
         viewMode={viewMode}
         dataSource={dataSource}
+        evidenceCount={evidenceCount}
+        evidenceDrawerOpen={evidenceDrawerOpen}
         onToggleViewMode={(mode) => toggleViewMode(mode)}
+        onToggleEvidenceDrawer={() => setEvidenceDrawerOpen((prev) => !prev)}
         onOpenReceipt={() => openReceiptModal(false)}
         onOpenPalette={() => setPaletteOpen(true)}
-        onCopySummary={handleCopySummary}
+        onCopySummary={() => void handleCopySummary()}
         summaryCopied={summaryCopied}
       />
 
-      {/* Fixed 3-Column Review Cockpit Shell (Zero CLS) */}
-      <div className="flex-1 min-h-0 grid grid-cols-[280px_minmax(0,1fr)_340px]">
-        <LeftRail
-          viewMode={viewMode}
-          slices={orderedSlices}
-          flatFiles={bundle.flatFiles}
-          activeSliceId={activeSliceId}
-          activeFlatFilePath={activeFlatFilePath}
-          verifiedIds={verifiedIds}
-          onSelectSlice={selectSlice}
-          onSelectFlatFile={selectFlatFile}
-          onToggleVerified={toggleVerified}
-          onSwitchToSliced={() => toggleViewMode('sliced')}
-        />
+      {/* Responsive Review Cockpit Shell:
+          >= 1200px: 3-column (280px | minmax(0,1fr) | 348px)
+          768–1199px: 2-column (240px | minmax(0,1fr)) + Slide-over Evidence Drawer
+          < 768px: Single active full-width panel driven by 3-tab mobile nav */}
+      <div className="relative flex-1 min-h-0 sg-cockpit-grid">
+        {/* Left Rail */}
+        <div
+          className={`${
+            mobileTab === 'slices' ? 'flex' : 'hidden'
+          } md:flex flex-col min-h-0 min-w-0`}
+        >
+          <LeftRail
+            viewMode={viewMode}
+            slices={orderedSlices}
+            flatFiles={bundle.flatFiles}
+            activeSliceId={activeSliceId}
+            activeFlatFilePath={activeFlatFilePath}
+            verifiedIds={verifiedIds}
+            onSelectSlice={selectSlice}
+            onSelectFlatFile={selectFlatFile}
+            onToggleVerified={toggleVerified}
+            onSwitchToSliced={() => toggleViewMode('sliced')}
+          />
+        </div>
 
-        <CenterWorkbench
-          viewMode={viewMode}
-          activeSlice={activeSlice}
-          activeSliceIndex={Math.max(0, activeSliceIndex)}
-          activeFlatFile={activeFlatFile}
-          allFlatFiles={bundle.flatFiles}
-          allCheatFindings={bundle.receipt.cheatFindings}
-          isVerified={activeSlice ? verifiedIds.has(activeSlice.id) : false}
-          onToggleVerified={toggleVerified}
-          onSwitchToSliced={() => toggleViewMode('sliced')}
-        />
+        {/* Center Workbench */}
+        <div
+          className={`${
+            mobileTab === 'diff' ? 'flex' : 'hidden'
+          } md:flex flex-col min-h-0 min-w-0`}
+        >
+          <CenterWorkbench
+            viewMode={viewMode}
+            bundleVerdict={bundle.receipt.verdict}
+            activeSlice={activeSlice}
+            activeSliceIndex={Math.max(0, activeSliceIndex)}
+            activeFlatFile={activeFlatFile}
+            allFlatFiles={bundle.flatFiles}
+            allCheatFindings={bundle.receipt.cheatFindings}
+            isVerified={activeSlice ? verifiedIds.has(activeSlice.id) : false}
+            onToggleVerified={toggleVerified}
+            onSwitchToSliced={() => toggleViewMode('sliced')}
+            onLoadDemo={() => void fetchBundle({ forceDemo: true })}
+            jumpRequest={jumpRequest}
+          />
+        </div>
 
-        <RightRail
-          bundle={bundle}
-          viewMode={viewMode}
-          activeSlice={activeSlice}
-          cryptoStatus={cryptoStatus}
-          onOpenReceipt={() => openReceiptModal(false)}
-        />
+        {/* Right Evidence Rail (Desktop inline >= 1200px) */}
+        <div className="sg-desktop-rail flex-col min-h-0 min-w-0">
+          <RightRail
+            bundle={bundle}
+            viewMode={viewMode}
+            activeSlice={activeSlice}
+            cryptoStatus={cryptoStatus}
+            onOpenReceipt={() => openReceiptModal(false)}
+            onJumpToFile={handleJumpToFile}
+          />
+        </div>
+
+        {/* Mobile Evidence Tab (< 768px only) */}
+        {mobileTab === 'evidence' && (
+          <div className="flex md:hidden flex-col min-h-0 min-w-0">
+            <RightRail
+              bundle={bundle}
+              viewMode={viewMode}
+              activeSlice={activeSlice}
+              cryptoStatus={cryptoStatus}
+              onOpenReceipt={() => openReceiptModal(false)}
+              onJumpToFile={handleJumpToFile}
+            />
+          </div>
+        )}
+
+        {/* Tablet Slide-Over Evidence Drawer (768px–1199px only) */}
+        {evidenceDrawerOpen && (
+          <div
+            className="sg-tablet-drawer-overlay fixed inset-0 top-[48px] z-40 justify-end bg-black/55"
+            onClick={() => setEvidenceDrawerOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Evidence Drawer"
+            data-testid="tablet-evidence-drawer"
+          >
+            <div
+              className="sg-drawer-panel w-[360px] max-w-[90vw] h-full bg-[#0F0F13] border-l border-white/[0.08]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <RightRail
+                bundle={bundle}
+                viewMode={viewMode}
+                activeSlice={activeSlice}
+                cryptoStatus={cryptoStatus}
+                onOpenReceipt={() => {
+                  setEvidenceDrawerOpen(false);
+                  openReceiptModal(false);
+                }}
+                onJumpToFile={handleJumpToFile}
+                onCloseDrawer={() => setEvidenceDrawerOpen(false)}
+              />
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Mobile 3-Tab Bottom Navigation (< 768px) */}
+      <nav
+        aria-label="Cockpit panels"
+        data-testid="mobile-tab-bar"
+        className="md:hidden h-[52px] shrink-0 bg-[#0F0F13] border-t border-white/[0.08] grid grid-cols-3 px-2 gap-1.5 items-center select-none"
+      >
+        <button
+          type="button"
+          onClick={() => setMobileTab('slices')}
+          aria-current={mobileTab === 'slices' ? 'page' : undefined}
+          className={`sg-press h-[40px] rounded-[7px] flex items-center justify-center gap-1.5 text-[12.5px] font-medium cursor-pointer ${
+            mobileTab === 'slices'
+              ? 'bg-[#1C1C23] text-[#F4F4F5]'
+              : 'text-[#A1A1AA]'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0" />
+          <span className="tabular-nums">
+            {viewMode === 'sliced'
+              ? `Slices (${orderedSlices.length})`
+              : `Files (${bundle.flatFiles.length})`}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab('diff')}
+          aria-current={mobileTab === 'diff' ? 'page' : undefined}
+          className={`sg-press h-[40px] rounded-[7px] flex items-center justify-center gap-1.5 text-[12.5px] font-medium cursor-pointer ${
+            mobileTab === 'diff'
+              ? 'bg-[#1C1C23] text-[#F4F4F5]'
+              : 'text-[#A1A1AA]'
+          }`}
+        >
+          <Code2 className="w-4 h-4 shrink-0" />
+          <span>Diff</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab('evidence')}
+          aria-current={mobileTab === 'evidence' ? 'page' : undefined}
+          className={`sg-press h-[40px] rounded-[7px] flex items-center justify-center gap-1.5 text-[12.5px] font-medium cursor-pointer ${
+            mobileTab === 'evidence'
+              ? 'bg-[#1C1C23] text-[#F4F4F5]'
+              : 'text-[#A1A1AA]'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span className="tabular-nums">Evidence</span>
+        </button>
+      </nav>
 
       <StatusBar
         bundle={bundle}
@@ -486,7 +733,7 @@ export function ReviewCockpit() {
         bundle={bundle}
         initialTamper={receiptInitialTamper}
         onClose={() => setReceiptOpen(false)}
-        onCopyPrMarkdown={handleCopySummary}
+        onCopyPrMarkdown={() => void handleCopySummary()}
       />
 
       <CommandPalette
@@ -496,11 +743,12 @@ export function ReviewCockpit() {
         activeSliceId={activeSliceId}
         onClose={() => setPaletteOpen(false)}
         onSelectSlice={selectSlice}
-        onSelectFile={handleSelectFileFromPalette}
+        onSelectSymbol={handleJumpToSymbol}
+        onSelectFile={handleJumpToFile}
         onToggleViewMode={() => toggleViewMode()}
         onToggleVerified={() => activeSliceId && toggleVerified(activeSliceId)}
         onOpenReceipt={(tamper) => openReceiptModal(Boolean(tamper))}
-        onCopySummary={handleCopySummary}
+        onCopySummary={() => void handleCopySummary()}
       />
 
       {/* Minimal Toast */}
@@ -508,7 +756,7 @@ export function ReviewCockpit() {
         <div
           role="status"
           aria-live="polite"
-          className="sg-toast fixed bottom-10 right-5 z-50 px-3.5 py-2 rounded-[8px] bg-[#18181E] text-[12px] font-medium text-[#FAFAFA] flex items-center gap-2"
+          className="sg-toast fixed bottom-14 md:bottom-10 right-4 sm:right-5 z-50 px-3.5 py-2 rounded-[8px] bg-[#1C1C23] text-[12.5px] font-medium text-[#FAFAFA] flex items-center gap-2"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
           <span>{toastMessage}</span>

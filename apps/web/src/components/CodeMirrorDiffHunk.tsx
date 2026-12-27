@@ -11,30 +11,42 @@ import {
   specGateEditorTheme,
   specGateSyntaxExtension,
 } from '@/lib/codemirror-theme';
-import { copyToClipboard } from '@/lib/utils';
+import { copyToClipboard, toHunkAnchorId } from '@/lib/utils';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-// Matches `.cm-line` (20px) + `.cm-content` top/bottom padding (6px + 6px) in globals.css
-const CM_LINE_HEIGHT_PX = 20;
-const CM_VERTICAL_PADDING_PX = 12;
+// Matches `.cm-line` (21px) + `.cm-content` top/bottom padding (7px + 7px) in globals.css
+const CM_LINE_HEIGHT_PX = 21;
+const CM_VERTICAL_PADDING_PX = 14;
 
 interface CodeMirrorDiffHunkProps {
   hunk: DiffHunk;
   cheatLineNumbers: Set<number>;
   defaultCollapsed?: boolean;
+  forceExpandToken?: number;
+  highlighted?: boolean;
+  onSelectSymbol?: (symbol: string) => void;
 }
 
 export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
   hunk,
   cheatLineNumbers,
   defaultCollapsed = false,
+  forceExpandToken = 0,
+  highlighted = false,
+  onSelectSymbol,
 }: CodeMirrorDiffHunkProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (forceExpandToken > 0) {
+      setCollapsed(false);
+    }
+  }, [forceExpandToken]);
 
   const docText = useMemo(
     () => hunk.lines.map((line) => line.content).join('\n'),
@@ -47,7 +59,8 @@ export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
     [cheatLineNumbers]
   );
 
-  const reservedHeightPx = Math.max(1, hunk.lines.length) * CM_LINE_HEIGHT_PX + CM_VERTICAL_PADDING_PX;
+  const reservedHeightPx =
+    Math.max(1, hunk.lines.length) * CM_LINE_HEIGHT_PX + CM_VERTICAL_PADDING_PX;
 
   useIsomorphicLayoutEffect(() => {
     if (collapsed) {
@@ -87,7 +100,15 @@ export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
         parent: host,
       });
     }
-  }, [collapsed, docText, hunk.language, hunk.filePath, hunk.lines, cheatLinesKey, cheatLineNumbers]);
+  }, [
+    collapsed,
+    docText,
+    hunk.language,
+    hunk.filePath,
+    hunk.lines,
+    cheatLinesKey,
+    cheatLineNumbers,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -115,7 +136,12 @@ export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
   };
 
   return (
-    <div className="border-t border-white/[0.06] first:border-t-0">
+    <div
+      id={toHunkAnchorId(hunk.id)}
+      className={`border-t border-white/[0.05] first:border-t-0 rounded-[6px] ${
+        highlighted ? 'sg-jump-highlight' : ''
+      }`}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -126,31 +152,36 @@ export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
             setCollapsed((prev) => !prev);
           }
         }}
-        className="flex items-center justify-between gap-3 px-3 py-1.5 bg-[#121216] hover:bg-[#17171D] cursor-pointer select-none transition-colors duration-100"
+        className="flex items-center justify-between gap-3 px-3.5 py-2 bg-[#121217] hover:bg-[#181820] cursor-pointer select-none transition-colors duration-100"
       >
         <div className="flex items-center gap-2 min-w-0">
           {collapsed ? (
-            <ChevronRight className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-[#8E8E98] shrink-0" />
           ) : (
-            <ChevronDown className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+            <ChevronDown className="w-3.5 h-3.5 text-[#8E8E98] shrink-0" />
           )}
-          <span className="font-mono text-[11px] text-[#71717A] truncate">
+          <span className="font-mono text-[11.5px] text-[#A1A1AA] truncate">
             {hunk.header}
           </span>
           {hunk.symbols.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1 min-w-0 overflow-hidden">
+            <div className="hidden sm:flex items-center gap-1.5 min-w-0 overflow-hidden">
               {hunk.symbols.slice(0, 3).map((sym) => (
-                <span
+                <button
                   key={sym}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-white/[0.04] border border-white/[0.07] font-mono text-[10.5px] text-[#A1A1AA] truncate max-w-[180px]"
-                  title={sym}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectSymbol?.(sym);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-white/[0.05] hover:bg-white/[0.1] font-mono text-[11px] text-[#D4D4D8] truncate max-w-[180px] cursor-pointer"
+                  title={`Jump to ${sym}`}
                 >
-                  <Code2 className="w-2.5 h-2.5 text-[#71717A] shrink-0" />
+                  <Code2 className="w-3 h-3 text-[#8E8E98] shrink-0" />
                   <span className="truncate">{sym}</span>
-                </span>
+                </button>
               ))}
               {hunk.symbols.length > 3 && (
-                <span className="font-mono text-[10px] text-[#52525B] tabular-nums">
+                <span className="font-mono text-[11px] text-[#7C7C86] tabular-nums">
                   +{hunk.symbols.length - 3}
                 </span>
               )}
@@ -159,24 +190,24 @@ export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <span className="font-mono text-[11px] tabular-nums flex items-center gap-1.5">
-            <span className="text-emerald-400/90">+{hunk.additions}</span>
-            <span className="text-red-400/90">−{hunk.deletions}</span>
+          <span className="font-mono text-[11.5px] tabular-nums flex items-center gap-1.5">
+            <span className="text-emerald-400">+{hunk.additions}</span>
+            <span className="text-red-400">−{hunk.deletions}</span>
           </span>
           <button
             type="button"
             onClick={handleCopyHunk}
             aria-label="Copy diff hunk"
             title="Copy diff hunk"
-            className="sg-press inline-flex items-center justify-center w-6 h-6 rounded-[5px] text-[#71717A] hover:text-[#EDEDEF] hover:bg-white/[0.06]"
+            className="sg-press inline-flex items-center justify-center w-6 h-6 rounded-[5px] text-[#8E8E98] hover:text-[#F4F4F5] hover:bg-white/[0.07] cursor-pointer"
           >
             <span className="sg-icon-swap w-3.5 h-3.5">
               <Copy
-                className="sg-icon-layer absolute w-3 h-3"
+                className="sg-icon-layer absolute w-3.5 h-3.5"
                 data-visible={!copied}
               />
               <Check
-                className="sg-icon-layer absolute w-3 h-3 text-emerald-400"
+                className="sg-icon-layer absolute w-3.5 h-3.5 text-emerald-400"
                 data-visible={copied}
               />
             </span>
@@ -188,7 +219,7 @@ export const CodeMirrorDiffHunk = React.memo(function CodeMirrorDiffHunk({
         <div
           ref={hostRef}
           style={{ minHeight: `${reservedHeightPx}px` }}
-          className="cm-specgate-host w-full overflow-x-auto bg-[#0C0C0F]"
+          className="cm-specgate-host w-full overflow-x-auto bg-[#0B0B0E]"
           data-testid={`cm-hunk-${hunk.id}`}
         />
       )}

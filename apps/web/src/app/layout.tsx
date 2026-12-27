@@ -42,7 +42,7 @@ export default function RootLayout({
       className={`${inter.variable} ${jetbrainsMono.variable} dark`}
       suppressHydrationWarning
     >
-      <body className="bg-[#09090B] text-[#EDEDEF] font-sans antialiased selection:bg-[#27272F] selection:text-[#FAFAFA] overflow-hidden">
+      <body className="bg-[#09090B] text-[#F4F4F5] font-sans antialiased selection:bg-[#27272F] selection:text-[#FAFAFA]">
         {children}
       </body>
     </html>

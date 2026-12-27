@@ -33,29 +33,30 @@ export function getSliceStatusMeta(status: IntentSliceStatus): {
 } {
   switch (status) {
     case 'reward_hack':
-      return { label: 'REWARD HACK DETECTED', shortLabel: 'REWARD HACK', tone: 'crimson' };
+      return { label: 'REWARD HACK DETECTED', shortLabel: 'Reward hack', tone: 'crimson' };
     case 'unmapped_scope':
-      return { label: 'UNMAPPED SCOPE', shortLabel: 'UNMAPPED', tone: 'amber' };
+      return { label: 'UNMAPPED SCOPE', shortLabel: 'Unmapped scope', tone: 'amber' };
     case 'verified':
-      return { label: 'VERIFIED', shortLabel: 'VERIFIED', tone: 'emerald' };
+      return { label: 'VERIFIED', shortLabel: 'Verified', tone: 'emerald' };
     case 'failed':
-      return { label: 'VERIFICATION FAILED', shortLabel: 'FAILED', tone: 'crimson' };
+      return { label: 'VERIFICATION FAILED', shortLabel: 'Failed', tone: 'crimson' };
     case 'needs_review':
-      return { label: 'NEEDS REVIEW', shortLabel: 'REVIEW', tone: 'neutral' };
+      return { label: 'NEEDS REVIEW', shortLabel: 'Needs review', tone: 'neutral' };
   }
 }
 
 export function getVerdictMeta(verdict: ReceiptVerdict): {
   label: string;
+  compactLabel: string;
   tone: 'emerald' | 'crimson';
 } {
   switch (verdict) {
     case 'VERIFIED':
-      return { label: 'VERIFIED', tone: 'emerald' };
+      return { label: 'VERIFIED', compactLabel: 'Verified', tone: 'emerald' };
     case 'REWARD_HACK_BLOCKED':
-      return { label: 'REWARD HACK BLOCKED', tone: 'crimson' };
+      return { label: 'REWARD HACK BLOCKED', compactLabel: 'Blocked', tone: 'crimson' };
     case 'FAILED':
-      return { label: 'VERIFICATION FAILED', tone: 'crimson' };
+      return { label: 'VERIFICATION FAILED', compactLabel: 'Failed', tone: 'crimson' };
   }
 }
 
@@ -65,13 +66,13 @@ export function getCheckStatusMeta(status: CheckStatus): {
 } {
   switch (status) {
     case 'pass':
-      return { label: 'PASS', tone: 'emerald' };
+      return { label: 'Pass', tone: 'emerald' };
     case 'fail':
-      return { label: 'FAIL', tone: 'crimson' };
+      return { label: 'Fail', tone: 'crimson' };
     case 'blocked':
-      return { label: 'BLOCKED', tone: 'crimson' };
+      return { label: 'Blocked', tone: 'crimson' };
     case 'skipped':
-      return { label: 'SKIP', tone: 'neutral' };
+      return { label: 'Skip', tone: 'neutral' };
   }
 }
 
@@ -81,34 +82,51 @@ export function getSeverityMeta(severity: Severity): {
 } {
   switch (severity) {
     case 'critical':
-      return { label: 'CRITICAL', tone: 'crimson' };
+      return { label: 'Critical', tone: 'crimson' };
     case 'high':
-      return { label: 'HIGH', tone: 'amber' };
+      return { label: 'High', tone: 'amber' };
     case 'medium':
-      return { label: 'MEDIUM', tone: 'neutral' };
+      return { label: 'Medium', tone: 'neutral' };
   }
 }
 
+/**
+ * Reliable clipboard copy across both HTTPS (`demo.specgate.dev`) and HTTP loopback (`127.0.0.1:4173`).
+ * Falls back cleanly to a temporary textarea + `document.execCommand('copy')` when the async
+ * Clipboard API is blocked or unavailable in non-secure contexts.
+ */
 export async function copyToClipboard(text: string): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(text);
       return true;
     }
   } catch {
-    // Fallback below
+    // Fall through to execCommand fallback (e.g. HTTP loopback or headless focus restriction)
   }
 
   try {
     const textarea = document.createElement('textarea');
     textarea.value = text;
+    textarea.setAttribute('readonly', '');
     textarea.style.position = 'fixed';
+    textarea.style.top = '0';
+    textarea.style.left = '-9999px';
+    textarea.style.width = '1px';
+    textarea.style.height = '1px';
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
-    textarea.focus();
+    const activeBefore = document.activeElement as HTMLElement | null;
+    textarea.focus({ preventScroll: true });
     textarea.select();
+    textarea.setSelectionRange(0, text.length);
     const ok = document.execCommand('copy');
     document.body.removeChild(textarea);
+    if (activeBefore && typeof activeBefore.focus === 'function') {
+      activeBefore.focus({ preventScroll: true });
+    }
     return ok;
   } catch {
     return false;
@@ -116,5 +134,15 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 export function formatCheatKind(kind: string): string {
-  return kind.replace(/_/g, ' ').toUpperCase();
+  return kind
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function toFileAnchorId(filePath: string): string {
+  return `file-${filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+}
+
+export function toHunkAnchorId(hunkId: string): string {
+  return `hunk-${hunkId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 }
