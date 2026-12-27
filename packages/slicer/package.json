@@ -1,0 +1,60 @@
+{
+  "name": "@specgate/slicer",
+  "version": "0.1.0",
+  "description": "AST-aware unified diff parser, multi-language call/import graph extractor, spec-to-delta intent slicer, and zero-OAuth Git/GitHub PR loader for SpecGate",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./diff-parser": {
+      "types": "./dist/diff-parser.d.ts",
+      "import": "./dist/diff-parser.js",
+      "default": "./dist/diff-parser.js"
+    },
+    "./ast-graph": {
+      "types": "./dist/ast-graph.d.ts",
+      "import": "./dist/ast-graph.js",
+      "default": "./dist/ast-graph.js"
+    },
+    "./cluster": {
+      "types": "./dist/cluster.d.ts",
+      "import": "./dist/cluster.js",
+      "default": "./dist/cluster.js"
+    },
+    "./source": {
+      "types": "./dist/source.d.ts",
+      "import": "./dist/source.js",
+      "default": "./dist/source.js"
+    },
+    "./bundle": {
+      "types": "./dist/bundle.d.ts",
+      "import": "./dist/bundle.js",
+      "default": "./dist/bundle.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@specgate/core": "workspace:*",
+    "typescript": "^5.8.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "vitest": "^3.1.1"
+  }
+}
