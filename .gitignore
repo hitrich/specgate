@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+packages/cli/public/
+*.tsbuildinfo
+
+# Test & coverage
+coverage/
+.vitest/
+test-results/
+playwright-report/
+
+# Local SpecGate artifacts & worktrees
+.specgate/
+.specgate-worktree*/
+*.receipt.json
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# OS & editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

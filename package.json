@@ -1,0 +1,22 @@
+{
+  "name": "specgate-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SpecGate — Local-first Spec-to-Delta AI PR Review Cockpit & OS-Sandboxed Split-Brain Verifier",
+  "license": "MIT",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "benchmark": "pnpm --filter @specgate/demo-fixture benchmark",
+    "verify:all": "pnpm build && pnpm typecheck && pnpm test && pnpm benchmark",
+    "dev": "pnpm --filter ./apps/web dev",
+    "demo:build": "pnpm --filter @specgate/demo-fixture build && pnpm --filter @specgate/demo-fixture --if-present generate",
+    "specgate": "node packages/cli/dist/cli.js"
+  }
+}
