@@ -1,0 +1,60 @@
+{
+  "name": "@specgate/verifier",
+  "version": "0.1.0",
+  "description": "Deterministic AST anti-reward-hacking engine, detached split-brain git worktree controller, OS read-only sandbox runner (bwrap/docker/fallback), context-isolated adversarial verifier, and Ed25519 receipt signer for SpecGate",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./anti-cheat": {
+      "types": "./dist/anti-cheat.d.ts",
+      "import": "./dist/anti-cheat.js",
+      "default": "./dist/anti-cheat.js"
+    },
+    "./worktree": {
+      "types": "./dist/worktree.d.ts",
+      "import": "./dist/worktree.js",
+      "default": "./dist/worktree.js"
+    },
+    "./sandbox": {
+      "types": "./dist/sandbox.d.ts",
+      "import": "./dist/sandbox.js",
+      "default": "./dist/sandbox.js"
+    },
+    "./adversarial": {
+      "types": "./dist/adversarial.d.ts",
+      "import": "./dist/adversarial.js",
+      "default": "./dist/adversarial.js"
+    },
+    "./runner": {
+      "types": "./dist/runner.d.ts",
+      "import": "./dist/runner.js",
+      "default": "./dist/runner.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@specgate/core": "workspace:*",
+    "typescript": "^5.8.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "vitest": "^3.1.1"
+  }
+}
